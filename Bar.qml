@@ -602,6 +602,12 @@ Scope {
     controlSyncDelay.restart()
   }
   function openClipboard() { collapseAll(); Quickshell.execDetached(["omarchy-clipboard-open"]) }
+  function openOmarchyMenu() {
+    collapseAll()
+    if (shell && typeof shell.toggle === "function" && shell.toggle("omarchy.menu", JSON.stringify({ menu: "root" })))
+      return
+    Quickshell.execDetached(["omarchy-shell", "shell", "toggle", "omarchy.menu", "{\"menu\":\"root\"}"])
+  }
   function lockSession() { collapseAll(); Quickshell.execDetached(["omarchy-system-lock"]) }
   function popActiveWindow() { collapseAll(); Quickshell.execDetached(["omarchy-hyprland-window-pop"]) }
   function runCapture(cmd) { collapseAll(); Quickshell.execDetached([cmd]) }
@@ -1608,12 +1614,15 @@ Scope {
       _registerClickTarget: function(target) { barRoot.registerClickTarget(target) }
       _unregisterClickTarget: function(target) { barRoot.unregisterClickTarget(target) }
       _requestPopout: function(owner) {
-        if (barRoot.activePopout && barRoot.activePopout !== owner && typeof barRoot.activePopout.close === "function") {
-          try { barRoot.activePopout.close() } catch (e) {}
+        if (barRoot.activePopout && barRoot.activePopout !== owner) {
+          try {
+            if (typeof barRoot.activePopout.closeForPopoutSwitch === "function") barRoot.activePopout.closeForPopoutSwitch()
+            else if (typeof barRoot.activePopout.close === "function") barRoot.activePopout.close()
+          } catch (e) {}
         }
         barRoot.hideTooltip(null)
-        barRoot.expandedScreen = ""
         barRoot.activePopout = owner
+        Qt.callLater(function() { barRoot.expandedScreen = "" })
       }
       _releasePopout: function(owner) { if (barRoot.activePopout === owner) barRoot.activePopout = null }
       _notePopoutCard: function(card) { barRoot.lastPopoutCard = card }

@@ -329,15 +329,15 @@ PanelWindow {
   readonly property bool showSatellite: satelliteKind !== ""
   readonly property bool showCompactApp: !anyEphemeralFlash && !isPlaying && activeApp !== ""
     && (!isFullIsland || !host || host.compactUserPlugins.length < 4)
-  readonly property bool showTip: !!host && host.tooltipText !== "" && host.tooltipScreen === screenName && !win.expanded
+  readonly property bool showTip: !!host && host.tooltipText !== "" && host.tooltipScreen === screenName
 
   // ---------- Window geometry ----------
   readonly property int compactH: host ? host.compactHeight : Style.space(32)
   readonly property int edgePad: host ? host.edgeMargin : Style.space(6)
   readonly property int reservedH: compactH + edgePad * 2
-  readonly property int maxCompactW: targetScreen ? Math.max(Style.space(320), Math.round(targetScreen.width * 0.72)) : Style.space(860)
-  readonly property int maxExpandedW: Math.min(targetScreen ? Math.max(Style.space(420), targetScreen.width - Style.space(24)) : Style.space(600), Style.space(600))
-  readonly property int maxExpandedH: targetScreen ? Math.max(Style.space(320), targetScreen.height - Style.space(56)) : Style.space(700)
+  readonly property int maxCompactW: targetScreen ? Math.max(Style.space(320), Math.round(targetScreen.width * 0.78)) : Style.space(960)
+  readonly property int maxExpandedW: Math.min(targetScreen ? Math.max(Style.space(520), targetScreen.width - Style.space(48)) : Style.space(820), Style.space(820))
+  readonly property int maxExpandedH: targetScreen ? Math.max(Style.space(420), targetScreen.height - Style.space(72)) : Style.space(820)
 
   visible: !!host && !host.barHidden
   color: "transparent"
@@ -361,7 +361,7 @@ PanelWindow {
   }
   implicitHeight: expanded
     ? (targetScreen ? targetScreen.height : 1080)
-    : (showTip ? reservedH + Style.space(36) : reservedH + Style.space(4))
+    : (showTip ? Math.max(reservedH + Style.space(4), reservedH + tipPill.height + Style.space(14)) : reservedH + Style.space(4))
 
   Component.onCompleted: {
     if (host && screenName) host.registerAnchor(screenName, widgetAnchor)
@@ -451,9 +451,9 @@ PanelWindow {
     BorderSurface {
       id: island
 
-      readonly property real expandedContentH: expandedHeader.implicitHeight + Style.spacing.sm
-        + Math.max(1, Style.spacing.hairline) + Style.spacing.sm + deckTabs.implicitHeight
-        + Style.spacing.xs + kbdFooter.implicitHeight + Style.space(26)
+      readonly property real expandedContentH: expandedHeader.height + Style.spacing.md
+        + hdrSep.height + Style.spacing.md + deckTabs.implicitHeight
+        + Style.spacing.sm + kbdFooter.implicitHeight + expandedRoot.anchors.margins * 2 + Style.space(8)
       readonly property real targetW: win.expanded
         ? win.maxExpandedW
         : Math.min(win.maxCompactW, Math.max(Style.space(180), compactRow.implicitWidth + Style.space(22)))
@@ -896,7 +896,7 @@ PanelWindow {
       Item {
         id: expandedRoot
         anchors.fill: parent
-        anchors.margins: Style.space(12)
+        anchors.margins: Style.space(18)
         visible: win.expanded
         opacity: win.expanded ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Style.duration(win.expanded ? 180 : 100); easing.type: Easing.OutCubic } }
@@ -914,24 +914,24 @@ PanelWindow {
             id: hdrClockBtn
             anchors.left: parent.left
             anchors.right: hdrRight.left
-            anchors.rightMargin: Style.spacing.sm
+            anchors.rightMargin: Style.spacing.md
             implicitHeight: hdrLeft.implicitHeight
             height: implicitHeight
 
             Column {
               id: hdrLeft
               width: parent.width
-              spacing: Style.space(1)
+              spacing: Style.space(2)
 
               Text {
                 width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                font.family: win.fontFamily; font.pixelSize: Style.font.title; font.bold: true
+                font.family: win.fontFamily; font.pixelSize: Style.font.title + Style.space(4); font.bold: true
                 color: clockMouse.containsMouse ? win.accentSolid : win.fg
                 text: win.headerTimeText
               }
               Text {
                 width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                font.family: win.fontFamily; font.pixelSize: Style.font.caption
+                font.family: win.fontFamily; font.pixelSize: Style.font.bodySmall
                 color: clockMouse.containsMouse ? win.fg : win.dim
                 text: win.headerDateText + (win.activeTitle !== "" ? "  ·  " + win.activeTitle : "")
               }
@@ -950,33 +950,33 @@ PanelWindow {
             id: hdrRight
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.spacing.xs
+            spacing: Style.spacing.sm
 
             Button {
               foreground: win.host && win.host.recordingActive ? win.hot : win.fg
-              accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.caption
+              accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.bodySmall
               bordered: true; selected: !!(win.host && win.host.recordingActive)
-              horizontalPadding: Style.space(7)
+              horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
               text: "● " + win.strings.t("rec")
               tooltipText: win.strings.t("flow.video")
               onClicked: win.host.startOrStopRecording()
             }
             Button {
-              foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.caption
-              bordered: true; horizontalPadding: Style.space(7)
+              foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.bodySmall
+              bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
               text: "󰄀"
               tooltipText: win.strings.t("action.shot")
               onClicked: win.host.runCapture("omarchy-capture-screenshot")
             }
             Button {
-              foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.caption
-              bordered: true
+              foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.bodySmall
+              bordered: true; horizontalPadding: Style.space(12); verticalPadding: Style.space(6)
               text: "󰣇 " + win.strings.t("action.menu")
-              onClicked: { win.host.collapseAll(); Quickshell.execDetached(["omarchy-menu"]) }
+              onClicked: win.host.openOmarchyMenu()
             }
             Button {
-              foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.caption
-              bordered: true; horizontalPadding: Style.space(7)
+              foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.bodySmall
+              bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
               text: "×"
               tooltipText: win.strings.t("close")
               onClicked: win.host.collapseAll()
@@ -987,7 +987,7 @@ PanelWindow {
         PanelSeparator {
           id: hdrSep
           anchors.top: expandedHeader.bottom
-          anchors.topMargin: Style.spacing.sm
+          anchors.topMargin: Style.spacing.md
           anchors.left: parent.left
           anchors.right: parent.right
           foreground: win.fg
@@ -997,11 +997,11 @@ PanelWindow {
         Flickable {
           id: bodyFlick
           anchors.top: hdrSep.bottom
-          anchors.topMargin: Style.spacing.sm
+          anchors.topMargin: Style.spacing.md
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.bottom: kbdFooter.top
-          anchors.bottomMargin: Style.spacing.xs
+          anchors.bottomMargin: Style.spacing.sm
           contentWidth: width
           contentHeight: deckTabs.implicitHeight
           clip: true
@@ -1026,8 +1026,8 @@ PanelWindow {
           horizontalAlignment: Text.AlignHCenter
           textFormat: Text.PlainText
           font.family: win.fontFamily
-          font.pixelSize: Math.max(9, Style.font.caption - 1)
-          color: Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.36)
+          font.pixelSize: Style.font.caption
+          color: Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.42)
           elide: Text.ElideRight
           text: win.strings.t("kbdHint")
         }
@@ -1060,6 +1060,7 @@ PanelWindow {
         spacing: Style.space(6)
 
         Rectangle {
+          id: satDot
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(7); height: Style.space(7)
           radius: Style.cornerRadius > 0 ? width / 2 : 0
@@ -1067,7 +1068,7 @@ PanelWindow {
           SequentialAnimation on opacity {
             running: win.visible && !win.underFullscreen && win.showSatellite && !Style.reduceMotion
             loops: Animation.Infinite
-            onRunningChanged: if (!running) parent.opacity = 1.0
+            onRunningChanged: if (!running) satDot.opacity = 1.0
             NumberAnimation { to: 0.25; duration: Style.duration(550); easing.type: Easing.OutCubic }
             NumberAnimation { to: 1.0; duration: Style.duration(550); easing.type: Easing.OutCubic }
           }
@@ -1103,24 +1104,51 @@ PanelWindow {
   }
 
   // ==================== FLOATING OMARCHY TOOLTIP PILL ====================
+  // Tracks hovered target horizontally (compact OR expanded!) and auto-sizes for multi-line tips.
   BorderSurface {
     id: tipPill
+    z: 50
     visible: win.showTip
-    anchors.horizontalCenter: islandCluster.horizontalCenter
-    anchors.top: win.edge !== "bottom" ? islandCluster.bottom : undefined
-    anchors.bottom: win.edge === "bottom" ? islandCluster.top : undefined
-    anchors.topMargin: win.edge !== "bottom" ? Style.space(6) : 0
-    anchors.bottomMargin: win.edge === "bottom" ? Style.space(6) : 0
-    width: Math.min(win.maxExpandedW, tipLbl.implicitWidth + Style.space(14))
-    height: tipLbl.implicitHeight + Style.space(8)
+    readonly property var targetObj: win.host ? win.host.tooltipTarget : null
+    readonly property point targetPos: {
+      var _t = win.host ? win.host.tooltipText : ""
+      var _e = win.expanded
+      if (!targetObj || !win.contentItem || typeof targetObj.mapToItem !== "function")
+        return Qt.point(islandCluster.x + islandCluster.width / 2, islandCluster.y + islandCluster.height)
+      try {
+        var p = targetObj.mapToItem(win.contentItem, targetObj.width / 2, win.edge !== "bottom" ? targetObj.height : 0)
+        return p
+      } catch (e) {
+        return Qt.point(islandCluster.x + islandCluster.width / 2, islandCluster.y + islandCluster.height)
+      }
+    }
+    x: Math.max(Style.space(8), Math.min(win.width - width - Style.space(8), Math.round(targetPos.x - width / 2)))
+    y: {
+      if (!win.expanded) {
+        return win.edge !== "bottom"
+          ? Math.round(islandCluster.y + islandCluster.height + Style.space(6))
+          : Math.round(islandCluster.y - height - Style.space(6))
+      }
+      var below = Math.round(targetPos.y + Style.space(8))
+      if (below + height <= win.height - Style.space(8)) return below
+      return Math.max(Style.space(8), Math.round(targetPos.y - height - Style.space(36)))
+    }
+    readonly property real maxTipW: Math.min(Style.space(420), win.maxExpandedW)
+    width: Math.min(maxTipW, tipLbl.implicitWidth + Style.space(18))
+    height: tipLbl.implicitHeight + Style.space(10)
     radius: Style.cornerRadius
-    color: Qt.rgba(win.bg.r, win.bg.g, win.bg.b, 0.96)
-    borderSpec: Border.flat(Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.4), Math.max(1, Style.spacing.hairline))
+    color: Qt.rgba(win.bg.r, win.bg.g, win.bg.b, 0.97)
+    borderSpec: Border.flat(Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.45), Math.max(1, Style.spacing.hairline))
 
     Text {
       id: tipLbl
       anchors.centerIn: parent
+      width: Math.min(implicitWidth, tipPill.maxTipW - Style.space(18))
       textFormat: Text.PlainText
+      wrapMode: Text.Wrap
+      maximumLineCount: 3
+      elide: Text.ElideRight
+      horizontalAlignment: Text.AlignHCenter
       font.family: win.fontFamily
       font.pixelSize: Style.font.caption
       color: win.fg

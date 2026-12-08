@@ -152,7 +152,7 @@ Item {
       else if (entry.arg === "pomoSkip") { host.skipPomo(); host.collapseAll() }
       else if (entry.arg === "pomoStop") { host.resetPomo(); host.collapseAll() }
       else if (entry.arg === "reload") host.reloadHyprland()
-      else if (entry.arg === "menu") { host.collapseAll(); Quickshell.execDetached(["omarchy-menu"]) }
+      else if (entry.arg === "menu") host.openOmarchyMenu()
     }
     clearCommandInput()
   }
@@ -162,12 +162,12 @@ Item {
   Column {
     id: deckCol
     width: parent.width
-    spacing: Style.spacing.sm
+    spacing: Style.space(14)
 
     // ==================== 4 MODE TABS (DECK · PLUGINS · FLOW · CMD) ====================
     Row {
       width: parent.width
-      spacing: Style.spacing.xs
+      spacing: Style.spacing.sm
       readonly property real tabW: Math.floor((width - spacing * 3) / 4)
 
       Repeater {
@@ -184,11 +184,11 @@ Item {
           foreground: deck.fg
           accent: deck.accent
           fontFamily: deck.fontFamily
-          fontSize: Style.font.caption
+          fontSize: Style.font.bodySmall
           bordered: true
           selected: deck.activeTab === modelData.id
-          horizontalPadding: Style.space(4)
-          verticalPadding: Style.space(4)
+          horizontalPadding: Style.space(8)
+          verticalPadding: Style.space(7)
           text: modelData.glyph + " " + modelData.label + (modelData.badge !== "" ? " " + modelData.badge : "")
           onClicked: {
             deck.host.activeTab = modelData.id
@@ -203,28 +203,29 @@ Item {
     Column {
       visible: deck.activeTab === "deck"
       width: parent.width
-      spacing: Style.spacing.sm
+      spacing: Style.space(14)
 
       // 1A. Workspaces + Layout Toggle + Pop Window
       Item {
         width: parent.width
         implicitHeight: Math.max(wsLeftFlow.implicitHeight, wsRightRow.implicitHeight)
+        height: implicitHeight
 
         Flow {
           id: wsLeftFlow
           anchors.left: parent.left
           anchors.right: wsRightRow.left
-          anchors.rightMargin: Style.spacing.xs
-          spacing: Style.spacing.xs
+          anchors.rightMargin: Style.spacing.sm
+          spacing: Style.spacing.sm
 
           Repeater {
             model: deck.win.workspaces
             Button {
               id: expWs
               required property var modelData
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
               bordered: true; selected: expWs.modelData.active
-              horizontalPadding: Style.space(9); verticalPadding: Style.space(3)
+              horizontalPadding: Style.space(13); verticalPadding: Style.space(6)
               text: expWs.modelData.label
               onClicked: {
                 deck.win.focusWorkspace(expWs.modelData.id)
@@ -234,8 +235,8 @@ Item {
           }
 
           Button {
-            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-            bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(3)
+            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+            bordered: true; horizontalPadding: Style.space(12); verticalPadding: Style.space(6)
             text: "+"
             tooltipText: deck.strings.t("newWorkspace")
             onClicked: { deck.win.focusEmptyWorkspace(); deck.host.collapseAll() }
@@ -246,18 +247,18 @@ Item {
           id: wsRightRow
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.spacing.xs
+          spacing: Style.spacing.sm
 
           Button {
-            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-            bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(3)
+            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+            bordered: true; horizontalPadding: Style.space(12); verticalPadding: Style.space(6)
             text: deck.win.modeGlyph(deck.win.activeMode) + " " + deck.win.modeLabel(deck.win.activeMode)
             tooltipText: deck.strings.t("cycleLayout")
             onClicked: deck.win.cycleWorkspaceMode()
           }
           Button {
-            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-            bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(3)
+            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+            bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
             text: "󰐃"
             tooltipText: deck.strings.t("popWindow")
             onClicked: deck.host.popActiveWindow()
@@ -269,7 +270,8 @@ Item {
       BorderSurface {
         visible: !!deck.win.activePlayer && deck.win.trackTitle !== ""
         width: parent.width
-        height: mediaWrap.implicitHeight + Style.space(16)
+        implicitHeight: mediaWrap.implicitHeight + Style.space(24)
+        height: implicitHeight
         radius: Style.cornerRadius
         color: Style.normalFillFor(deck.fg, deck.accent)
         borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
@@ -279,20 +281,21 @@ Item {
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          anchors.margins: Style.space(8)
-          spacing: Style.spacing.xs
+          anchors.margins: Style.space(12)
+          spacing: Style.spacing.sm
 
           Item {
             width: parent.width
             implicitHeight: Math.max(artBox.visible ? artBox.height : 0, Math.max(mediaInfo.implicitHeight, mediaCtrls.implicitHeight))
+            height: implicitHeight
 
             Rectangle {
               id: artBox
               visible: deck.win.hasValidArt
               anchors.left: parent.left
               anchors.verticalCenter: parent.verticalCenter
-              width: Style.space(46)
-              height: Style.space(46)
+              width: Style.space(60)
+              height: Style.space(60)
               radius: Style.cornerRadius
               color: deck.track
               border.width: Math.max(1, Style.spacing.hairline)
@@ -311,17 +314,17 @@ Item {
             Column {
               id: mediaInfo
               anchors.left: artBox.visible ? artBox.right : parent.left
-              anchors.leftMargin: artBox.visible ? Style.spacing.sm : 0
+              anchors.leftMargin: artBox.visible ? Style.spacing.md : 0
               anchors.right: mediaCtrls.left
-              anchors.rightMargin: Style.spacing.sm
+              anchors.rightMargin: Style.spacing.md
               anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.space(2)
+              spacing: Style.space(4)
 
               Text {
                 width: parent.width
                 textFormat: Text.PlainText
                 font.family: deck.fontFamily
-                font.pixelSize: Style.font.body
+                font.pixelSize: Style.font.subtitle
                 font.bold: true
                 color: deck.fg
                 elide: Text.ElideRight
@@ -330,25 +333,25 @@ Item {
 
               Row {
                 width: parent.width
-                spacing: Style.spacing.xs
+                spacing: Style.spacing.sm
 
                 Text {
                   visible: deck.win.trackArtist !== ""
                   anchors.verticalCenter: parent.verticalCenter
                   textFormat: Text.PlainText
                   font.family: deck.fontFamily
-                  font.pixelSize: Style.font.caption
+                  font.pixelSize: Style.font.bodySmall
                   color: deck.dim
                   elide: Text.ElideRight
-                  width: Math.min(implicitWidth, Math.max(0, parent.width - sinkPill.width - Style.spacing.xs))
+                  width: Math.min(implicitWidth, Math.max(0, parent.width - sinkPill.width - Style.spacing.sm))
                   text: deck.win.trackArtist
                 }
 
                 Rectangle {
                   id: sinkPill
                   anchors.verticalCenter: parent.verticalCenter
-                  width: sinkTxt.implicitWidth + Style.space(10)
-                  height: sinkTxt.implicitHeight + Style.space(4)
+                  width: sinkTxt.implicitWidth + Style.space(14)
+                  height: sinkTxt.implicitHeight + Style.space(6)
                   radius: Style.cornerRadius
                   color: sinkMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : deck.track
                   border.width: Math.max(1, Style.spacing.hairline)
@@ -359,7 +362,7 @@ Item {
                     anchors.centerIn: parent
                     textFormat: Text.PlainText
                     font.family: deck.fontFamily
-                    font.pixelSize: Math.max(9, Style.font.caption - 1)
+                    font.pixelSize: Style.font.caption
                     color: deck.fg
                     text: "󰓃 " + deck.host.sinkLabel
                   }
@@ -386,23 +389,23 @@ Item {
               id: mediaCtrls
               anchors.right: parent.right
               anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.spacing.xs
+              spacing: Style.spacing.sm
 
               Button {
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.body
-                bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(3)
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.subtitle
+                bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
                 text: "󰒮"
                 onClicked: if (deck.win.activePlayer && deck.win.activePlayer.canGoPrevious) deck.win.activePlayer.previous()
               }
               Button {
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.body
-                bordered: true; selected: deck.win.isPlaying; horizontalPadding: Style.space(8); verticalPadding: Style.space(3)
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.subtitle
+                bordered: true; selected: deck.win.isPlaying; horizontalPadding: Style.space(12); verticalPadding: Style.space(6)
                 text: deck.win.isPlaying ? "󰏤" : "󰐊"
                 onClicked: if (deck.win.activePlayer && deck.win.activePlayer.canTogglePlaying) deck.win.activePlayer.togglePlaying()
               }
               Button {
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.body
-                bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(3)
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.subtitle
+                bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
                 text: "󰒭"
                 onClicked: if (deck.win.activePlayer && deck.win.activePlayer.canGoNext) deck.win.activePlayer.next()
               }
@@ -465,7 +468,8 @@ Item {
       // 1C. Control Matrix: Dual Sliders (Volume + Night Warmth) + 6 Tactical Toggles
       BorderSurface {
         width: parent.width
-        height: matrixCol.implicitHeight + Style.space(16)
+        implicitHeight: matrixCol.implicitHeight + Style.space(26)
+        height: implicitHeight
         radius: Style.cornerRadius
         color: Style.normalFillFor(deck.fg, deck.accent)
         borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
@@ -475,27 +479,28 @@ Item {
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          anchors.margins: Style.space(8)
-          spacing: Style.spacing.sm
+          anchors.margins: Style.space(13)
+          spacing: Style.space(14)
 
           Row {
             width: parent.width
-            spacing: Style.space(10)
+            spacing: Style.space(14)
             readonly property real halfW: Math.floor((width - spacing * 2 - Math.max(1, Style.spacing.hairline)) / 2)
 
             // Volume Slider
             Column {
               width: parent.halfW
-              spacing: Style.space(4)
+              spacing: Style.space(6)
               Item {
                 width: parent.width
                 implicitHeight: vLbl.implicitHeight
+                height: implicitHeight
                 Text {
                   id: vLbl
                   anchors.left: parent.left
                   textFormat: Text.PlainText
                   font.family: deck.fontFamily
-                  font.pixelSize: Style.font.caption
+                  font.pixelSize: Style.font.bodySmall
                   color: deck.host.volumeMuted ? deck.hot : deck.fg
                   text: (deck.host.volumeMuted ? "󰖁 " : "󰕾 ") + deck.strings.t("volume")
                   MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deck.host.toggleMute() }
@@ -504,7 +509,7 @@ Item {
                   anchors.right: parent.right
                   textFormat: Text.PlainText
                   font.family: deck.fontFamily
-                  font.pixelSize: Style.font.caption
+                  font.pixelSize: Style.font.bodySmall
                   font.bold: true
                   color: deck.host.volumeMuted ? deck.hot : deck.fg
                   text: deck.host.volumeMuted ? deck.strings.t("muted") : deck.strings.t("percent").arg(Commons.I18n.formatNumber(deck.host.volumePct, 0))
@@ -512,10 +517,11 @@ Item {
               }
               Item {
                 width: parent.width
-                height: Style.space(14)
+                implicitHeight: Style.space(20)
+                height: implicitHeight
                 Rectangle {
                   anchors.verticalCenter: parent.verticalCenter
-                  width: parent.width; height: Math.max(5, Style.space(5)); radius: Style.cornerRadius; color: deck.track
+                  width: parent.width; height: Math.max(7, Style.space(7)); radius: Style.cornerRadius; color: deck.track
                   Rectangle {
                     width: parent.width * (deck.host.volumeMuted ? 0 : Math.min(1, deck.host.volumePct / 100))
                     height: parent.height; radius: Style.cornerRadius
@@ -537,7 +543,7 @@ Item {
             Rectangle {
               anchors.verticalCenter: parent.verticalCenter
               width: Math.max(1, Style.spacing.hairline)
-              height: Style.space(26)
+              height: Style.space(34)
               color: deck.track
             }
 
@@ -545,17 +551,18 @@ Item {
             Column {
               id: warmthCol
               width: parent.halfW
-              spacing: Style.space(4)
+              spacing: Style.space(6)
               readonly property real warmthFrac: Math.max(0, Math.min(1, (6500 - deck.host.nightTempK) / 3700))
               Item {
                 width: parent.width
                 implicitHeight: nLbl.implicitHeight
+                height: implicitHeight
                 Text {
                   id: nLbl
                   anchors.left: parent.left
                   textFormat: Text.PlainText
                   font.family: deck.fontFamily
-                  font.pixelSize: Style.font.caption
+                  font.pixelSize: Style.font.bodySmall
                   color: deck.host.nightLightActive ? deck.accentSolid : deck.fg
                   text: "󰔎 " + deck.strings.t("warmth")
                   MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deck.host.toggleNightLight() }
@@ -564,7 +571,7 @@ Item {
                   anchors.right: parent.right
                   textFormat: Text.PlainText
                   font.family: deck.fontFamily
-                  font.pixelSize: Style.font.caption
+                  font.pixelSize: Style.font.bodySmall
                   font.bold: true
                   color: deck.fg
                   text: Commons.I18n.formatNumber(deck.host.nightTempK, 0) + "K"
@@ -572,10 +579,11 @@ Item {
               }
               Item {
                 width: parent.width
-                height: Style.space(14)
+                implicitHeight: Style.space(20)
+                height: implicitHeight
                 Rectangle {
                   anchors.verticalCenter: parent.verticalCenter
-                  width: parent.width; height: Math.max(5, Style.space(5)); radius: Style.cornerRadius; color: deck.track
+                  width: parent.width; height: Math.max(7, Style.space(7)); radius: Style.cornerRadius; color: deck.track
                   Rectangle {
                     width: parent.width * warmthCol.warmthFrac
                     height: parent.height; radius: Style.cornerRadius
@@ -598,48 +606,48 @@ Item {
           Grid {
             width: parent.width
             columns: 3
-            spacing: Style.spacing.xs
+            spacing: Style.spacing.sm
             readonly property real cellW: Math.floor((width - spacing * 2) / 3)
 
             Button {
               width: parent.cellW
-              foreground: deck.host.dndActive ? deck.hot : deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-              bordered: true; selected: deck.host.dndActive; verticalPadding: Style.space(4)
+              foreground: deck.host.dndActive ? deck.hot : deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+              bordered: true; selected: deck.host.dndActive; verticalPadding: Style.space(8)
               text: "󰂛 " + deck.strings.t("ctrl.dnd")
               onClicked: deck.host.toggleDnd()
             }
             Button {
               width: parent.cellW
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-              bordered: true; selected: deck.host.stayAwakeActive; verticalPadding: Style.space(4)
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+              bordered: true; selected: deck.host.stayAwakeActive; verticalPadding: Style.space(8)
               text: " " + deck.strings.t("ctrl.awake")
               onClicked: deck.host.toggleStayAwake()
             }
             Button {
               width: parent.cellW
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-              bordered: true; selected: deck.host.nightLightActive; verticalPadding: Style.space(4)
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+              bordered: true; selected: deck.host.nightLightActive; verticalPadding: Style.space(8)
               text: "󰔎 " + deck.strings.t("ctrl.night")
               onClicked: deck.host.toggleNightLight()
             }
             Button {
               width: parent.cellW
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-              bordered: true; verticalPadding: Style.space(4)
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+              bordered: true; verticalPadding: Style.space(8)
               text: "󰅌 " + deck.strings.t("ctrl.clipboard")
               onClicked: deck.host.openClipboard()
             }
             Button {
               width: parent.cellW
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-              bordered: true; verticalPadding: Style.space(4)
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+              bordered: true; verticalPadding: Style.space(8)
               text: "󰌾 " + deck.strings.t("ctrl.lock")
               onClicked: deck.host.lockSession()
             }
             Button {
               width: parent.cellW
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-              bordered: true; selected: (Quickshell.screens || []).length > 1 && deck.host.secondaryMinimal; verticalPadding: Style.space(4)
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+              bordered: true; selected: (Quickshell.screens || []).length > 1 && deck.host.secondaryMinimal; verticalPadding: Style.space(8)
               text: (Quickshell.screens || []).length > 1
                 ? ("󰍺 " + (deck.host.secondaryMinimal ? deck.strings.t("ctrl.monSmart") : deck.strings.t("ctrl.monAll")))
                 : ("󰔟 " + deck.strings.t("tab.flow"))
@@ -655,85 +663,87 @@ Item {
       // 1D. Live 4-Cell Telemetry Ribbon (CPU / GPU / RAM / NET — click opens Núcleo!)
       Item {
         width: parent.width
-        implicitHeight: telRow.implicitHeight
+        implicitHeight: Style.space(76)
+        height: implicitHeight
 
         Row {
           id: telRow
           width: parent.width
-          spacing: Style.spacing.xs
+          height: parent.height
+          spacing: Style.spacing.sm
           readonly property bool showGpu: deck.host.gpuPct >= 0
           readonly property int cols: showGpu ? 4 : 3
           readonly property real cellW: Math.floor((width - spacing * (cols - 1)) / cols)
 
           // CPU
           BorderSurface {
-            width: telRow.cellW; height: Style.space(52); radius: Style.cornerRadius
+            width: telRow.cellW; implicitHeight: Style.space(76); height: implicitHeight; radius: Style.cornerRadius
             color: telMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent)
             borderSpec: Border.flat(deck.host.cpuPct >= 85 ? deck.hot : deck.track, Math.max(1, Style.spacing.hairline))
             Column {
-              anchors.fill: parent; anchors.margins: Style.space(6); spacing: Style.space(2)
+              anchors.fill: parent; anchors.margins: Style.space(10); spacing: Style.space(5)
               Item {
-                width: parent.width; implicitHeight: tc1.implicitHeight
-                Text { id: tc1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1); color: deck.dim; text: deck.strings.t("cpu") }
-                Text { visible: deck.host.cpuTempC > 0; anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1); color: deck.dim; text: Commons.I18n.formatNumber(deck.host.cpuTempC, 0) + "°C" }
+                width: parent.width; implicitHeight: tc1.implicitHeight; height: implicitHeight
+                Text { id: tc1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.strings.t("cpu") }
+                Text { visible: deck.host.cpuTempC > 0; anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: Commons.I18n.formatNumber(deck.host.cpuTempC, 0) + "°C" }
               }
-              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.body; font.bold: true; color: deck.host.cpuPct >= 85 ? deck.hot : deck.fg; text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(deck.host.cpuPct, 0)) }
-              Rectangle { width: parent.width; height: 3; color: deck.track; Rectangle { width: parent.width * Math.min(1, deck.host.cpuPct / 100); height: 3; color: deck.host.cpuPct >= 85 ? deck.hot : deck.accentSolid } }
+              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.title; font.bold: true; color: deck.host.cpuPct >= 85 ? deck.hot : deck.fg; text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(deck.host.cpuPct, 0)) }
+              Rectangle { width: parent.width; height: 4; color: deck.track; Rectangle { width: parent.width * Math.min(1, deck.host.cpuPct / 100); height: 4; color: deck.host.cpuPct >= 85 ? deck.hot : deck.accentSolid } }
             }
           }
 
           // GPU (when NVIDIA GPU is present)
           BorderSurface {
             visible: telRow.showGpu
-            width: telRow.cellW; height: Style.space(52); radius: Style.cornerRadius
+            width: telRow.cellW; implicitHeight: Style.space(76); height: implicitHeight; radius: Style.cornerRadius
             color: telMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent)
             borderSpec: Border.flat(deck.host.gpuPct >= 90 ? deck.hot : deck.track, Math.max(1, Style.spacing.hairline))
             Column {
-              anchors.fill: parent; anchors.margins: Style.space(6); spacing: Style.space(2)
+              anchors.fill: parent; anchors.margins: Style.space(10); spacing: Style.space(5)
               Item {
-                width: parent.width; implicitHeight: tg1.implicitHeight
-                Text { id: tg1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1); color: deck.dim; text: deck.strings.t("gpu") }
-                Text { visible: deck.host.gpuTempC > 0; anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1); color: deck.dim; text: Commons.I18n.formatNumber(deck.host.gpuTempC, 0) + "°C" }
+                width: parent.width; implicitHeight: tg1.implicitHeight; height: implicitHeight
+                Text { id: tg1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.strings.t("gpu") }
+                Text { visible: deck.host.gpuTempC > 0; anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: Commons.I18n.formatNumber(deck.host.gpuTempC, 0) + "°C" }
               }
-              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.body; font.bold: true; color: deck.host.gpuPct >= 90 ? deck.hot : deck.fg; text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(Math.max(0, deck.host.gpuPct), 0)) }
-              Rectangle { width: parent.width; height: 3; color: deck.track; Rectangle { width: parent.width * Math.min(1, Math.max(0, deck.host.gpuPct) / 100); height: 3; color: deck.host.gpuPct >= 90 ? deck.hot : deck.accentSolid } }
+              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.title; font.bold: true; color: deck.host.gpuPct >= 90 ? deck.hot : deck.fg; text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(Math.max(0, deck.host.gpuPct), 0)) }
+              Rectangle { width: parent.width; height: 4; color: deck.track; Rectangle { width: parent.width * Math.min(1, Math.max(0, deck.host.gpuPct) / 100); height: 4; color: deck.host.gpuPct >= 90 ? deck.hot : deck.accentSolid } }
             }
           }
 
           // RAM
           BorderSurface {
-            width: telRow.cellW; height: Style.space(52); radius: Style.cornerRadius
+            width: telRow.cellW; implicitHeight: Style.space(76); height: implicitHeight; radius: Style.cornerRadius
             color: telMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent)
             borderSpec: Border.flat(deck.host.ramPct >= 90 ? deck.hot : deck.track, Math.max(1, Style.spacing.hairline))
             Column {
-              anchors.fill: parent; anchors.margins: Style.space(6); spacing: Style.space(2)
+              anchors.fill: parent; anchors.margins: Style.space(10); spacing: Style.space(5)
               Item {
-                width: parent.width; implicitHeight: tr1.implicitHeight
-                Text { id: tr1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1); color: deck.dim; text: deck.strings.t("ram") }
-                Text { anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1); color: deck.dim; text: deck.host.ramUsedText }
+                width: parent.width; implicitHeight: tr1.implicitHeight; height: implicitHeight
+                Text { id: tr1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.strings.t("ram") }
+                Text { anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.host.ramUsedText }
               }
-              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.body; font.bold: true; color: deck.host.ramPct >= 90 ? deck.hot : deck.fg; text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(deck.host.ramPct, 0)) }
-              Rectangle { width: parent.width; height: 3; color: deck.track; Rectangle { width: parent.width * Math.min(1, deck.host.ramPct / 100); height: 3; color: deck.host.ramPct >= 90 ? deck.hot : deck.accentSolid } }
+              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.title; font.bold: true; color: deck.host.ramPct >= 90 ? deck.hot : deck.fg; text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(deck.host.ramPct, 0)) }
+              Rectangle { width: parent.width; height: 4; color: deck.track; Rectangle { width: parent.width * Math.min(1, deck.host.ramPct / 100); height: 4; color: deck.host.ramPct >= 90 ? deck.hot : deck.accentSolid } }
             }
           }
 
           // NET
           BorderSurface {
-            width: telRow.cellW; height: Style.space(52); radius: Style.cornerRadius
+            width: telRow.cellW; implicitHeight: Style.space(76); height: implicitHeight; radius: Style.cornerRadius
             color: telMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent)
             borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
             Column {
-              anchors.fill: parent; anchors.margins: Style.space(6); spacing: Style.space(2)
+              anchors.fill: parent; anchors.margins: Style.space(10); spacing: Style.space(5)
               Item {
-                width: parent.width; implicitHeight: tn1.implicitHeight
-                Text { id: tn1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1); color: deck.dim; text: deck.strings.t("net") }
-                Text { anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1); color: deck.dim; text: "I/O" }
+                width: parent.width; implicitHeight: tn1.implicitHeight; height: implicitHeight
+                Text { id: tn1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.strings.t("net") }
+                Text { anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: "I/O" }
               }
-              Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg; text: deck.host.netSpeedText }
+              Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.subtitle; font.bold: true; color: deck.fg; text: deck.host.netSpeedText }
               Rectangle {
-                width: parent.width; height: 3; color: deck.track
+                width: parent.width; height: 4; color: deck.track
                 Rectangle {
-                  width: parent.width * deck.host.netActivityFrac; height: 3; color: deck.accentSolid
+                  width: parent.width * deck.host.netActivityFrac; height: 4; color: deck.accentSolid
                   Behavior on width { NumberAnimation { duration: Style.duration(240); easing.type: Easing.OutCubic } }
                 }
               }
@@ -755,11 +765,12 @@ Item {
     Column {
       visible: deck.activeTab === "plugins"
       width: parent.width
-      spacing: Style.spacing.sm
+      spacing: Style.space(14)
 
       Item {
         width: parent.width
         implicitHeight: plHdr.implicitHeight
+        height: implicitHeight
         PanelSectionHeader { id: plHdr; anchors.left: parent.left; text: deck.strings.t("plugins"); foreground: deck.fg; fontFamily: deck.fontFamily }
         Text { anchors.right: parent.right; anchors.baseline: plHdr.baseline; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.strings.t("pinHint") }
       }
@@ -768,7 +779,7 @@ Item {
       Grid {
         width: parent.width
         columns: 2
-        spacing: Style.spacing.xs
+        spacing: Style.spacing.sm
         readonly property real cardW: Math.floor((width - spacing) / 2)
 
         Repeater {
@@ -777,7 +788,8 @@ Item {
             id: pCard
             required property var modelData
             width: parent.cardW
-            height: Style.space(48)
+            implicitHeight: Style.space(64)
+            height: implicitHeight
             radius: Style.cornerRadius
             color: pCardMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent)
             borderSpec: Border.flat(
@@ -791,7 +803,7 @@ Item {
               anchors.left: parent.left
               anchors.top: parent.top
               anchors.bottom: parent.bottom
-              width: Math.max(2, Style.space(2))
+              width: Math.max(3, Style.space(3))
               color: deck.accentSolid
             }
 
@@ -809,34 +821,34 @@ Item {
 
             Row {
               anchors.left: parent.left
-              anchors.leftMargin: Style.space(9)
+              anchors.leftMargin: Style.space(12)
               anchors.right: pinBtn.left
-              anchors.rightMargin: Style.space(6)
+              anchors.rightMargin: Style.space(8)
               anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.spacing.xs
+              spacing: Style.spacing.sm
 
               Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Style.space(24); height: Style.space(24); radius: Style.cornerRadius
+                width: Style.space(34); height: Style.space(34); radius: Style.cornerRadius
                 color: deck.track
                 Text {
-                  anchors.centerIn: parent; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.body; color: deck.fg
+                  anchors.centerIn: parent; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.subtitle; color: deck.fg
                   text: pCard.modelData.glyph
                 }
               }
 
               Column {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(Style.space(40), parent.width - Style.space(30))
-                spacing: Style.space(1)
+                width: Math.max(Style.space(60), parent.width - Style.space(42))
+                spacing: Style.space(2)
                 Text {
                   width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                  font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg
+                  font.family: deck.fontFamily; font.pixelSize: Style.font.body; font.bold: true; color: deck.fg
                   text: pCard.modelData.name
                 }
                 Text {
                   width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                  font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1); color: deck.dim
+                  font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
                   text: deck.host.pluginLiveSubtitle(pCard.modelData.id, pCard.modelData.description)
                 }
               }
@@ -846,11 +858,11 @@ Item {
               id: pinBtn
               z: 2
               anchors.right: parent.right
-              anchors.rightMargin: Style.space(6)
+              anchors.rightMargin: Style.space(10)
               anchors.verticalCenter: parent.verticalCenter
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Math.max(9, Style.font.caption - 1)
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
               bordered: true; selected: pCard.modelData.onCompact
-              horizontalPadding: Style.space(6); verticalPadding: Style.space(2)
+              horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
               text: pCard.modelData.onCompact ? "●" : "○"
               tooltipText: deck.strings.t("pinHint")
               onClicked: deck.host.togglePluginPin(pCard.modelData.id)
@@ -863,14 +875,15 @@ Item {
       Column {
         visible: deck.host && deck.host.expandedSystemWidgets.length > 0
         width: parent.width
-        spacing: Style.spacing.xs
+        spacing: Style.spacing.sm
 
         PanelSectionHeader { text: deck.strings.t("widgets"); foreground: deck.fg; fontFamily: deck.fontFamily }
 
         BorderSurface {
           visible: deck.win.isFullIsland
           width: parent.width
-          height: splitWidgetsWrap.implicitHeight + Style.space(8)
+          implicitHeight: splitWidgetsWrap.implicitHeight + Style.space(16)
+          height: implicitHeight
           radius: Style.cornerRadius
           color: Style.normalFillFor(deck.fg, deck.accent)
           borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
@@ -880,24 +893,25 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            anchors.margins: Style.space(4)
-            readonly property bool stacked: (infoRow.implicitWidth + ctrlRow.implicitWidth + Style.space(12)) > width
+            anchors.margins: Style.space(8)
+            readonly property bool stacked: (infoRow.implicitWidth + ctrlRow.implicitWidth + Style.space(16)) > width
             implicitHeight: stacked
-              ? infoRow.implicitHeight + Style.space(4) + ctrlRow.implicitHeight
+              ? infoRow.implicitHeight + Style.space(6) + ctrlRow.implicitHeight
               : Math.max(infoRow.implicitHeight, ctrlRow.implicitHeight)
+            height: implicitHeight
 
             Row {
               id: infoRow
               anchors.left: parent.left
               anchors.top: parent.top
-              spacing: Style.space(2)
+              spacing: Style.space(6)
               Repeater {
                 model: deck.win.isFullIsland && deck.host ? deck.host.expandedInfoWidgets : []
                 WidgetSlot {
                   required property var modelData
                   host: deck.host; screenName: deck.win.screenName
                   widgetId: modelData.id; widgetSettings: modelData.settings
-                  slotHeight: deck.win.compactH; gapAfter: Style.space(2)
+                  slotHeight: Math.max(Style.space(38), deck.win.compactH + Style.space(4)); gapAfter: Style.space(4)
                   underFullscreen: deck.win.underFullscreen; hoverCell: true
                 }
               }
@@ -908,15 +922,15 @@ Item {
               anchors.right: splitWidgetsWrap.stacked ? undefined : parent.right
               anchors.left: splitWidgetsWrap.stacked ? parent.left : undefined
               anchors.top: splitWidgetsWrap.stacked ? infoRow.bottom : parent.top
-              anchors.topMargin: splitWidgetsWrap.stacked ? Style.space(4) : 0
-              spacing: Style.space(2)
+              anchors.topMargin: splitWidgetsWrap.stacked ? Style.space(6) : 0
+              spacing: Style.space(6)
               Repeater {
                 model: deck.win.isFullIsland && deck.host ? deck.host.expandedControlWidgets : []
                 WidgetSlot {
                   required property var modelData
                   host: deck.host; screenName: deck.win.screenName
                   widgetId: modelData.id; widgetSettings: modelData.settings
-                  slotHeight: deck.win.compactH; gapAfter: Style.space(2)
+                  slotHeight: Math.max(Style.space(38), deck.win.compactH + Style.space(4)); gapAfter: Style.space(4)
                   underFullscreen: deck.win.underFullscreen; hoverCell: true
                 }
               }
@@ -928,14 +942,14 @@ Item {
         Flow {
           visible: !deck.win.isFullIsland
           width: parent.width
-          spacing: Style.spacing.xs
+          spacing: Style.spacing.sm
 
           Repeater {
             model: !deck.win.isFullIsland && deck.host ? deck.host.expandedSystemWidgets : []
             Button {
               required property var modelData
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-              bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(3)
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+              bordered: true; horizontalPadding: Style.space(12); verticalPadding: Style.space(6)
               text: deck.host.widgetDisplayName(modelData.id)
               onClicked: deck.host.summonBarWidget(modelData.id, deck.win.screenName)
             }
@@ -948,17 +962,18 @@ Item {
     Column {
       visible: deck.activeTab === "flow"
       width: parent.width
-      spacing: Style.spacing.sm
+      spacing: Style.space(14)
 
       Row {
         width: parent.width
-        spacing: Style.spacing.xs
+        spacing: Style.spacing.sm
         readonly property real halfW: Math.floor((width - spacing) / 2)
 
         // Focus Timer Card (detaches to Magnetic Satellite Pill!)
         BorderSurface {
           width: parent.halfW
-          height: Math.max(pomoCol.implicitHeight, captureCol.implicitHeight) + Style.space(16)
+          implicitHeight: Math.max(pomoCol.implicitHeight, captureCol.implicitHeight) + Style.space(26)
+          height: implicitHeight
           radius: Style.cornerRadius
           color: Style.normalFillFor(deck.fg, deck.accent)
           borderSpec: Border.flat(deck.host.pomoRunning ? deck.accentSolid : deck.track, Math.max(1, Style.spacing.hairline))
@@ -966,15 +981,15 @@ Item {
           Column {
             id: pomoCol
             anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            anchors.margins: Style.space(8)
-            spacing: Style.spacing.xs
+            anchors.margins: Style.space(13)
+            spacing: Style.spacing.sm
 
             Item {
-              width: parent.width; implicitHeight: ph1.implicitHeight
+              width: parent.width; implicitHeight: ph1.implicitHeight; height: implicitHeight
               PanelSectionHeader { id: ph1; anchors.left: parent.left; text: deck.strings.t("flow.timer"); foreground: deck.fg; fontFamily: deck.fontFamily }
               Text {
                 anchors.right: parent.right; anchors.baseline: ph1.baseline
-                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1)
+                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption
                 color: deck.host.pomoRunning ? deck.accentSolid : deck.dim
                 text: deck.host.pomoRunning
                   ? deck.strings.t(deck.host.pomoPhase === "break" ? "flow.break" : "flow.focus").arg(Commons.I18n.formatNumber(deck.host.pomoRound, 0))
@@ -985,47 +1000,47 @@ Item {
             Text {
               textFormat: Text.PlainText
               font.family: deck.fontFamily
-              font.pixelSize: Style.font.title + Style.space(4)
+              font.pixelSize: Style.font.display + Style.space(4)
               font.bold: true
               color: deck.fg
               text: deck.win.formatDuration(deck.host.pomoSeconds)
             }
 
             Row {
-              spacing: Style.spacing.xs
+              spacing: Style.spacing.sm
               Button {
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-                bordered: true; selected: deck.host.pomoRunning; horizontalPadding: Style.space(8); verticalPadding: Style.space(3)
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+                bordered: true; selected: deck.host.pomoRunning; horizontalPadding: Style.space(12); verticalPadding: Style.space(6)
                 text: deck.host.pomoRunning ? ("󰏤 " + deck.strings.t("flow.pause")) : ("󰐊 " + deck.strings.t("flow.start"))
                 onClicked: deck.host.togglePomo()
               }
               Button {
                 visible: deck.host.pomoRunning
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-                bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(3)
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+                bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
                 text: "󰒭"
                 tooltipText: deck.strings.t("flow.skip")
                 onClicked: deck.host.skipPomo()
               }
               Button {
                 visible: deck.host.pomoRunning
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-                bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(3)
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+                bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
                 text: "󰓛"
                 tooltipText: deck.strings.t("flow.reset")
                 onClicked: deck.host.resetPomo()
               }
               Button {
                 visible: !deck.host.pomoRunning
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-                bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(3)
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+                bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
                 text: "25m"
                 onClicked: deck.host.setPomoMinutes(25)
               }
               Button {
                 visible: !deck.host.pomoRunning
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-                bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(3)
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+                bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
                 text: "5m"
                 onClicked: deck.host.setPomoMinutes(5)
               }
@@ -1036,7 +1051,8 @@ Item {
         // Quick Captures Card (Region / OCR / Video / QR)
         BorderSurface {
           width: parent.halfW
-          height: Math.max(pomoCol.implicitHeight, captureCol.implicitHeight) + Style.space(16)
+          implicitHeight: Math.max(pomoCol.implicitHeight, captureCol.implicitHeight) + Style.space(26)
+          height: implicitHeight
           radius: Style.cornerRadius
           color: Style.normalFillFor(deck.fg, deck.accent)
           borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
@@ -1044,38 +1060,38 @@ Item {
           Column {
             id: captureCol
             anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            anchors.margins: Style.space(8)
-            spacing: Style.spacing.xs
+            anchors.margins: Style.space(13)
+            spacing: Style.spacing.sm
 
             PanelSectionHeader { text: deck.strings.t("flow.capture"); foreground: deck.fg; fontFamily: deck.fontFamily }
 
             Grid {
               width: parent.width
               columns: 2
-              spacing: Style.spacing.xs
+              spacing: Style.spacing.sm
               readonly property real cw: Math.floor((width - spacing) / 2)
 
               Button {
-                width: parent.cw; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-                bordered: true; verticalPadding: Style.space(5)
+                width: parent.cw; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+                bordered: true; verticalPadding: Style.space(9)
                 text: "󰩭 " + deck.strings.t("flow.region")
                 onClicked: deck.host.runCapture("omarchy-capture-region")
               }
               Button {
-                width: parent.cw; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-                bordered: true; verticalPadding: Style.space(5)
+                width: parent.cw; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+                bordered: true; verticalPadding: Style.space(9)
                 text: "󰊄 " + deck.strings.t("flow.ocr")
                 onClicked: deck.host.runCapture("omarchy-capture-text")
               }
               Button {
-                width: parent.cw; foreground: deck.host.recordingActive ? deck.hot : deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-                bordered: true; selected: deck.host.recordingActive; verticalPadding: Style.space(5)
+                width: parent.cw; foreground: deck.host.recordingActive ? deck.hot : deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+                bordered: true; selected: deck.host.recordingActive; verticalPadding: Style.space(9)
                 text: "󰻂 " + (deck.host.recordingActive ? deck.strings.t("flow.stop") : deck.strings.t("flow.video"))
                 onClicked: deck.host.startOrStopRecording()
               }
               Button {
-                width: parent.cw; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-                bordered: true; verticalPadding: Style.space(5)
+                width: parent.cw; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+                bordered: true; verticalPadding: Style.space(9)
                 text: "󰐲 " + deck.strings.t("flow.qr")
                 onClicked: deck.host.runCapture("omarchy-capture-qr")
               }
@@ -1087,7 +1103,8 @@ Item {
       // Live Omarchy Notifications Feed
       BorderSurface {
         width: parent.width
-        height: notifCol.implicitHeight + Style.space(16)
+        implicitHeight: notifCol.implicitHeight + Style.space(26)
+        height: implicitHeight
         radius: Style.cornerRadius
         color: Style.normalFillFor(deck.fg, deck.accent)
         borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
@@ -1095,18 +1112,18 @@ Item {
         Column {
           id: notifCol
           anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-          anchors.margins: Style.space(8)
-          spacing: Style.spacing.xs
+          anchors.margins: Style.space(13)
+          spacing: Style.spacing.sm
 
           Item {
-            width: parent.width; implicitHeight: Math.max(nh.implicitHeight, clrBtn.implicitHeight)
+            width: parent.width; implicitHeight: Math.max(nh.implicitHeight, clrBtn.implicitHeight); height: implicitHeight
             PanelSectionHeader { id: nh; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: deck.strings.t("flow.notifs"); foreground: deck.fg; fontFamily: deck.fontFamily }
             Button {
               id: clrBtn
               visible: deck.host.recentNotifications.length > 0
               anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Math.max(9, Style.font.caption - 1)
-              bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(2)
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+              bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(4)
               text: deck.strings.t("flow.clear")
               onClicked: deck.host.clearNotifications()
             }
@@ -1116,7 +1133,7 @@ Item {
             visible: deck.host.recentNotifications.length === 0
             textFormat: Text.PlainText
             font.family: deck.fontFamily
-            font.pixelSize: Style.font.caption
+            font.pixelSize: Style.font.bodySmall
             color: deck.dim
             text: deck.strings.t("flow.emptyNotifs")
           }
@@ -1126,7 +1143,8 @@ Item {
             Rectangle {
               required property var modelData
               width: parent.width
-              height: nItemCol.implicitHeight + Style.space(10)
+              implicitHeight: nItemCol.implicitHeight + Style.space(16)
+              height: implicitHeight
               radius: Style.cornerRadius
               color: Qt.rgba(deck.fg.r, deck.fg.g, deck.fg.b, 0.04)
               border.width: Math.max(1, Style.spacing.hairline)
@@ -1134,24 +1152,24 @@ Item {
 
               Rectangle {
                 anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
-                width: Math.max(2, Style.space(2)); color: deck.accentSolid
+                width: Math.max(3, Style.space(3)); color: deck.accentSolid
               }
 
               Column {
                 id: nItemCol
-                anchors.left: parent.left; anchors.leftMargin: Style.space(9)
-                anchors.right: parent.right; anchors.rightMargin: Style.space(8)
+                anchors.left: parent.left; anchors.leftMargin: Style.space(12)
+                anchors.right: parent.right; anchors.rightMargin: Style.space(12)
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Style.space(1)
+                spacing: Style.space(2)
 
                 Item {
-                  width: parent.width; implicitHeight: nApp.implicitHeight
+                  width: parent.width; implicitHeight: nApp.implicitHeight; height: implicitHeight
                   Text {
                     id: nApp; anchors.left: parent.left; textFormat: Text.PlainText
-                    font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg
+                    font.family: deck.fontFamily; font.pixelSize: Style.font.bodySmall; font.bold: true; color: deck.fg
                     text: modelData.app + (modelData.count > 1 ? (" ×" + Commons.I18n.formatNumber(modelData.count, 0)) : "")
                   }
-                  Text { anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1); color: deck.dim; text: deck.relativeTime(modelData.ts) }
+                  Text { anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.relativeTime(modelData.ts) }
                 }
                 Text {
                   width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
@@ -1169,26 +1187,27 @@ Item {
     Column {
       visible: deck.activeTab === "cmd"
       width: parent.width
-      spacing: Style.spacing.xs
+      spacing: Style.spacing.sm
 
       BorderSurface {
         width: parent.width
-        height: Style.space(34)
+        implicitHeight: Style.space(42)
+        height: implicitHeight
         radius: Style.cornerRadius
         color: Qt.rgba(0, 0, 0, 0.28)
         borderSpec: Border.flat(Qt.rgba(deck.fg.r, deck.fg.g, deck.fg.b, 0.55), Math.max(1, Style.spacing.hairline))
 
         Row {
           anchors.fill: parent
-          anchors.leftMargin: Style.space(10)
-          anchors.rightMargin: Style.space(10)
-          spacing: Style.spacing.xs
+          anchors.leftMargin: Style.space(14)
+          anchors.rightMargin: Style.space(14)
+          spacing: Style.spacing.sm
 
           Text {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             font.family: deck.fontFamily
-            font.pixelSize: Style.font.body
+            font.pixelSize: Style.font.subtitle
             font.bold: true
             color: deck.accentSolid
             text: "⌘"
@@ -1196,7 +1215,7 @@ Item {
 
           Item {
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(Style.space(60), parent.width - Style.space(26))
+            width: Math.max(Style.space(80), parent.width - Style.space(32))
             height: parent.height
 
             Text {
@@ -1207,7 +1226,7 @@ Item {
               elide: Text.ElideRight
               textFormat: Text.PlainText
               font.family: deck.fontFamily
-              font.pixelSize: Style.font.caption
+              font.pixelSize: Style.font.bodySmall
               color: deck.dim
               text: deck.strings.t("cmd.placeholder")
             }
@@ -1257,7 +1276,7 @@ Item {
 
       Column {
         width: parent.width
-        spacing: Style.space(3)
+        spacing: Style.space(5)
 
         Repeater {
           model: deck.filteredCommands
@@ -1265,7 +1284,8 @@ Item {
             required property var modelData
             required property int index
             width: parent.width
-            height: Style.space(30)
+            implicitHeight: Style.space(40)
+            height: implicitHeight
             radius: Style.cornerRadius
             color: index === deck.selectedCmdIdx
               ? Style.selectedFillFor(deck.fg, deck.accent)
@@ -1275,20 +1295,20 @@ Item {
 
             Item {
               anchors.fill: parent
-              anchors.leftMargin: Style.space(10)
-              anchors.rightMargin: Style.space(10)
+              anchors.leftMargin: Style.space(14)
+              anchors.rightMargin: Style.space(14)
               Text {
-                anchors.left: parent.left; anchors.right: cCat.left; anchors.rightMargin: Style.spacing.xs
+                anchors.left: parent.left; anchors.right: cCat.left; anchors.rightMargin: Style.spacing.sm
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight; textFormat: Text.PlainText
-                font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: index === deck.selectedCmdIdx
+                font.family: deck.fontFamily; font.pixelSize: Style.font.bodySmall; font.bold: index === deck.selectedCmdIdx
                 color: deck.fg
                 text: modelData.label
               }
               Text {
                 id: cCat
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1)
+                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption
                 color: deck.dim
                 text: modelData.cat
               }
@@ -1311,7 +1331,7 @@ Item {
           horizontalAlignment: Text.AlignHCenter
           textFormat: Text.PlainText
           font.family: deck.fontFamily
-          font.pixelSize: Style.font.caption
+          font.pixelSize: Style.font.bodySmall
           color: deck.dim
           text: deck.strings.t("cmd.noResults")
         }
