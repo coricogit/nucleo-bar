@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "corico.nucleo-bar",
+  "name": "Núcleo Bar",
+  "version": "4.1.0",
+  "author": "corico",
+  "license": "MIT",
+  "description": "Monolith Dynamic Island bar for Omarchy: precision corner reticles, magnetic detached Satellite Pill (recording, focus timer & high-load alerts), instant PipeWire audio, hover-peek media controls, live pinned plugins, and a 4-view Command Deck (DECK, PLUGINS, FLOW, CMD)",
+  "kinds": [
+    "bar"
+  ],
+  "entryPoints": {
+    "bar": "Bar.qml"
+  }
+}
