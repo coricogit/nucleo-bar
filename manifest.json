@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "corico.nucleo-bar",
   "name": "Núcleo Bar",
-  "version": "4.4.2",
+  "version": "5.0.0",
   "author": "corico",
   "license": "MIT",
-  "description": "Monolith Dynamic Island bar for Omarchy: precision corner reticles, magnetic detached Satellite Pill (recording, focus timer & high-load alerts), instant PipeWire audio, hover-peek media controls, live pinned plugins, and a 4-view Command Deck (DECK, PLUGINS, FLOW, CMD)",
+  "description": "MONOLITH // OXIDE Unified Command Center bar for Omarchy: switchable Precision Rail & Monolith top bar, magnetic Satellite Pill (REC, Superwhisper, Pomodoro, load), persistent left Media/Audio/Mic/Warmth column, 5-view Command Deck (DECK, PLUGINS, FLOW, HARDWARE, CMD), One-Click Modes, live telemetry sparklines, and bottom hardware dock",
   "kinds": [
     "bar"
   ],

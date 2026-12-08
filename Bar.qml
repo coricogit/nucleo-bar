@@ -8,13 +8,13 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Núcleo Bar v4.0 — Monolith Dynamic Island for Omarchy.
-// Standalone `kind: "bar"` plugin (completely independent of corico.nucleo).
-// The centered capsule IS the entire bar; never reveals a traditional horizontal bar.
-// Provides real live telemetry (CPU/GPU/RAM/Temp/Net), Focus Timer & Recording
-// Satellite Pill state, PipeWire audio sink & volume control, Night Light warmth
-// slider, Omarchy notifications history, persistent plugin pinning, smart
-// multi-monitor mode, and the complete PluginBarApi surface.
+// Núcleo Bar v5.0 — MONOLITH // OXIDE Unified Command Center for Omarchy.
+// Standalone `kind: "bar"` plugin fusing Monolith Split HUD (A) + Cyber-Oxide
+// Precision Rail (C): switchable Precision Rail / Monolith top bar (zero hover
+// jumps, scale+opacity expansion), 5-view Command Deck (DECK · PLUGINS · FLOW ·
+// HW · CMD) with persistent left context rail, One-Click Modes, live telemetry
+// sparklines, PipeWire audio & mic mute, Superwhisper live satellite, clipboard
+// peek, Color Picker, and direct hardware controls.
 Scope {
   id: barRoot
 
@@ -52,9 +52,10 @@ Scope {
 
   Commons.Translations { id: barStrings; directory: Qt.resolvedUrl("i18n") }
 
-  // ---------- Persistent User Preferences (Pinned Plugins + Multi-Monitor + Cleared Notifs) ----------
+  // ---------- Persistent User Preferences (Pinned Plugins + Multi-Monitor + Bar Style + Cleared Notifs) ----------
   property var pinnedOverrides: ({})
   property bool secondaryMinimal: true
+  property string barStyle: "rail"       // "rail" (Precision Rail C) | "monolith" (Centered Monolith A)
   property double notifsClearedAt: 0
 
   FileView {
@@ -69,6 +70,8 @@ Scope {
             barRoot.pinnedOverrides = parsed.pinnedOverrides
           if (typeof parsed.secondaryMinimal === "boolean")
             barRoot.secondaryMinimal = parsed.secondaryMinimal
+          if (parsed.barStyle === "rail" || parsed.barStyle === "monolith")
+            barRoot.barStyle = parsed.barStyle
           if (typeof parsed.notifsClearedAt === "number")
             barRoot.notifsClearedAt = parsed.notifsClearedAt
         }
@@ -104,10 +107,22 @@ Scope {
     var payload = JSON.stringify({
       pinnedOverrides: pinnedOverrides,
       secondaryMinimal: secondaryMinimal,
+      barStyle: barStyle,
       notifsClearedAt: notifsClearedAt
     }, null, 2)
     if (prefsWriter.running) _pendingPrefsPayload = payload
     else _writePrefsNow(payload)
+  }
+
+  function setBarStyle(style) {
+    var next = style === "monolith" ? "monolith" : "rail"
+    if (barStyle === next) return
+    barStyle = next
+    savePrefs()
+    triggerFlash("󰕰", next === "rail" ? barStrings.t("bar.styleRail") : barStrings.t("bar.styleMonolith"), false, 1600)
+  }
+  function toggleBarStyle() {
+    setBarStyle(barStyle === "rail" ? "monolith" : "rail")
   }
 
   function togglePluginPin(id) {
@@ -601,7 +616,16 @@ Scope {
     recordingSeconds = 0
     controlSyncDelay.restart()
   }
-  function openClipboard() { collapseAll(); Quickshell.execDetached(["omarchy-clipboard-open"]) }
+  function openClipboard() {
+    collapseAll()
+    if (shell && typeof shell.toggle === "function" && shell.toggle("omarchy.clipboard"))
+      return
+    Quickshell.execDetached(["omarchy-menu-clipboard"])
+  }
+  function runColorPicker() {
+    collapseAll()
+    Quickshell.execDetached(["bash", "-lc", "c=$(hyprpicker -a 2>/dev/null); [ -n \"$c\" ] && omarchy-notification-send --app-name 'Núcleo Bar' -g '󰈊' \"$c\""])
+  }
   function openOmarchyMenu() {
     collapseAll()
     if (shell && typeof shell.toggle === "function" && shell.toggle("omarchy.menu", JSON.stringify({ menu: "root" })))
@@ -615,6 +639,173 @@ Scope {
     collapseAll()
     Quickshell.execDetached(["hyprctl", "reload"])
     triggerFlash("󰑓", barStrings.t("flash.reloaded"), false, 1600)
+  }
+
+  // ---------- Recent Clipboard Peek (zero-subprocess watch on Omarchy clipboard-history.json) ----------
+  property var recentClipboard: []
+
+  function loadClipboardHistory(rawText) {
+    try {
+      var arr = JSON.parse(rawText || "[]")
+      if (!Array.isArray(arr)) { recentClipboard = []; return }
+      var out = []
+      for (var i = 0; i < arr.length && out.length < 3; i++) {
+        var it = arr[i]
+        if (!it || it.type !== "text" || !it.text) continue
+        var full = String(it.text)
+        var preview = full.replace(/\s+/g, " ").trim()
+        if (!preview) continue
+        if (preview.length > 72) preview = preview.slice(0, 71) + "…"
+        out.push({ preview: preview, text: full })
+      }
+      recentClipboard = out
+    } catch (e) {
+      recentClipboard = []
+    }
+  }
+
+  FileView {
+    id: clipboardHistoryFile
+    path: barRoot.stateRoot + "/omarchy/clipboard-history.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: barRoot.loadClipboardHistory(text())
+    onLoadFailed: barRoot.recentClipboard = []
+  }
+
+  function copyClipboardText(txt) {
+    var s = String(txt || "")
+    if (!s) return
+    Quickshell.execDetached(["wl-copy", "--", s])
+    triggerFlash("󰅌", barStrings.t("flash.copied"), false, 1400)
+  }
+
+  // ---------- Power Profile, Turbo/Game Mode & One-Click Modes Orchestrator ----------
+  property string powerProfile: "balanced"
+  property bool turboActive: false
+  property string activeMode: ""        // "" | "deep" | "gaming" | "call" | "chill"
+
+  readonly property string nucleoScript: home + "/.config/omarchy/plugins/corico.nucleo/nucleo.py"
+  readonly property string mouseScript: home + "/.config/omarchy/plugins/corico.mouse/mousectl.py"
+  readonly property string kbScript: home + "/.config/omarchy/plugins/corico.keyboard/kbctl.py"
+  readonly property string monitorScript: home + "/.config/omarchy/plugins/corico.monitor/displayctl.py"
+  readonly property string miniTool: home + "/.local/bin/minipantalla"
+  readonly property string miniFacesDir: home + "/.cache/corico.minipantalla/esferas"
+
+  Process {
+    id: powerProbe
+    command: ["powerprofilesctl", "get"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var p = text.trim()
+        if (p === "performance" || p === "balanced" || p === "power-saver") barRoot.powerProfile = p
+      }
+    }
+  }
+
+  function setPowerProfile(prof) {
+    if (prof !== "performance" && prof !== "balanced" && prof !== "power-saver") return
+    powerProfile = prof
+    Quickshell.execDetached(["powerprofilesctl", "set", prof])
+    triggerFlash("󱐋", barStrings.t("power." + prof), false, 1500)
+  }
+
+  function cyclePowerProfile() {
+    var order = ["performance", "balanced", "power-saver"]
+    var next = order[(order.indexOf(powerProfile) + 1) % order.length]
+    setPowerProfile(next)
+  }
+
+  function setTurboMode(on) {
+    turboActive = !!on
+    Quickshell.execDetached(["python3", "-B", nucleoScript, "turbo", on ? "60" : "0"])
+    if (on) setPowerProfile("performance")
+  }
+
+  function toggleTurboMode() {
+    setTurboMode(!turboActive)
+    triggerFlash("󰊗", turboActive ? barStrings.t("flash.gameOn") : barStrings.t("flash.gameOff"), false, 1600)
+  }
+
+  function applyMode(modeId) {
+    var m = String(modeId || "")
+    if (activeMode === m) {
+      activeMode = ""
+      if (m === "gaming" && turboActive) setTurboMode(false)
+      if (m === "deep" && dndActive) toggleDnd()
+      triggerFlash("◈", barStrings.t("mode.standard"), false, 1500)
+      return
+    }
+    activeMode = m
+    if (m === "deep") {
+      if (!pomoRunning) _startPomoDuration(25 * 60, "focus", 1)
+      if (!dndActive) {
+        dndActive = true
+        Quickshell.execDetached(["omarchy-toggle-notification-silencing"])
+      }
+      if (turboActive) setTurboMode(false)
+      setPowerProfile("balanced")
+      setMiniFace("pomodoro", true)
+      triggerFlash("󰔟", barStrings.t("mode.deepActive"), false, 2000)
+    } else if (m === "gaming") {
+      if (pomoRunning) resetPomo()
+      setTurboMode(true)
+      if (!stayAwakeActive) {
+        stayAwakeActive = true
+        Quickshell.execDetached(["omarchy-toggle-idle"])
+      }
+      if (nightLightActive || nightTempK < 6350) setNightWarmthPct(0)
+      setMiniFace("nucleo", true)
+      triggerFlash("󰊗", barStrings.t("mode.gamingActive"), false, 2000)
+    } else if (m === "call") {
+      if (micMuted) toggleMicMute()
+      if (!dndActive) {
+        dndActive = true
+        Quickshell.execDetached(["omarchy-toggle-notification-silencing"])
+      }
+      triggerFlash("󰍬", barStrings.t("mode.callActive"), false, 2000)
+    } else if (m === "chill") {
+      if (turboActive) setTurboMode(false)
+      setPowerProfile("balanced")
+      setNightWarmthPct(78) // ~3600K warm night
+      setKbThemeSync(true)
+      triggerFlash("󰔎", barStrings.t("mode.chillActive"), false, 2000)
+    }
+    controlSyncDelay.restart()
+  }
+
+  // ---------- Superwhisper Live Event Stream (zero polling; drives Satellite Pill + Deck card) ----------
+  property bool voiceAvailable: false
+  property string voicePhase: "idle"
+  property string voiceTooltip: ""
+  readonly property bool voiceActive: voicePhase === "recording" || voicePhase === "transcribing" || voicePhase === "processing" || voicePhase === "listening"
+
+  Process {
+    id: voiceStream
+    running: !barRoot.userHidden
+    command: ["superwhisper", "status", "--bar", "--follow"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        var s = String(line || "").trim()
+        if (!s || s.charAt(0) !== "{") return
+        try {
+          var d = JSON.parse(s)
+          barRoot.voiceAvailable = true
+          var ph = String(d.alt || d["class"] || "idle").toLowerCase()
+          barRoot.voicePhase = ph
+          barRoot.voiceTooltip = String(d.tooltip || "")
+        } catch (e) {}
+      }
+    }
+    onExited: {
+      barRoot.voicePhase = "idle"
+    }
+  }
+
+  function toggleVoiceDictation() {
+    Quickshell.execDetached(["superwhisper", "record"])
+    triggerFlash("󰍬", voiceActive ? barStrings.t("voice.stopping") : barStrings.t("voice.starting"), false, 1400)
   }
 
   Timer {
@@ -712,6 +903,11 @@ Scope {
         netSpeedText = _formatNetBps(bps)
         netActivityFrac = bps < 1024 ? 0.04 : Math.max(0.06, Math.min(1.0, Math.log(1 + bps / 1024) / Math.log(32000)))
       }
+      if (r.powerProfile && (r.powerProfile === "performance" || r.powerProfile === "balanced" || r.powerProfile === "power-saver")) {
+        powerProfile = String(r.powerProfile)
+      }
+      turboActive = !!(r.turboUntil && Number(r.turboUntil) > (Date.now() / 1000))
+      _pushSparkSamples()
     } catch (e) {}
   }
 
@@ -742,8 +938,25 @@ Scope {
   property string _kbMode: ""
   property string _kbColor: ""
   property bool _kbThemeSync: true
+  property int _kbIntensity: 80
   property string _miniResPath: ""
   property string _monitorGameScene: ""
+  property var monitorScenes: []
+  property bool mouseConnected: false
+  property var mouseStages: []
+  property int mouseActiveStage: 0
+
+  readonly property string miniFaceName: {
+    if (!_miniResPath) return ""
+    var base = _miniResPath.split("/").pop() || ""
+    return base.replace(/\.[^.]+$/, "")
+  }
+  readonly property string miniFaceLabel: {
+    if (!miniFaceName) return barStrings.t("hw.custom")
+    var fKey = "face." + miniFaceName
+    var lbl = barStrings.t(fKey)
+    return lbl === fKey ? miniFaceName : lbl
+  }
 
   FileView {
     path: barRoot.runtimeRoot + "/claudito"
@@ -817,7 +1030,7 @@ Scope {
     id: kbDirWatch
     path: barRoot.kbStateDir
     watchChanges: true; printErrors: false
-    onFileChanged: { pomoFile.reload(); kbPowerFile.reload(); kbLastFile.reload(); kbThemeFile.reload() }
+    onFileChanged: { pomoFile.reload(); kbPowerFile.reload(); kbLastFile.reload(); kbThemeFile.reload(); kbIntensityFile.reload() }
   }
   FileView {
     id: kbPowerFile
@@ -848,6 +1061,18 @@ Scope {
     onFileChanged: reload()
     onLoaded: { try { var d = JSON.parse(text()); barRoot._kbThemeSync = !(d && d.sync === false) } catch (e) {} }
   }
+  FileView {
+    id: kbIntensityFile
+    path: barRoot.kbStateDir + "/intensity.json"
+    watchChanges: true; printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        var d = JSON.parse(text())
+        if (d && typeof d.intensity === "number") barRoot._kbIntensity = Math.max(0, Math.min(100, Math.round(d.intensity)))
+      } catch (e) {}
+    }
+  }
 
   FileView {
     id: miniIniFile
@@ -872,6 +1097,105 @@ Scope {
       } catch (e) { barRoot._monitorGameScene = "" }
     }
   }
+  FileView {
+    id: monitorScenesFile
+    path: barRoot.stateRoot + "/corico.monitor/scenes.json"
+    watchChanges: true; printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        var d = JSON.parse(text() || "{}")
+        if (Array.isArray(d)) barRoot.monitorScenes = d.map(function(s) { return s && s.name ? String(s.name) : "" }).filter(Boolean).slice(0, 6)
+        else if (d && typeof d === "object") barRoot.monitorScenes = Object.keys(d).slice(0, 6)
+        else barRoot.monitorScenes = []
+      } catch (e) { barRoot.monitorScenes = [] }
+    }
+    onLoadFailed: barRoot.monitorScenes = []
+  }
+
+  // ---------- Direct Hardware Controls (Mouse, Akko RGB, Mini Screen, Monitors) ----------
+  Process {
+    id: mouseStateProc
+    command: ["python3", "-B", barRoot.mouseScript, "state"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var d = JSON.parse(text)
+          barRoot.mouseConnected = d.connected !== false
+          if (typeof d.battery === "number") barRoot._mousePct = Math.max(0, Math.min(100, Math.round(d.battery)))
+          if (typeof d.charging === "boolean") barRoot._mouseCharging = d.charging
+          if (Array.isArray(d.stages)) barRoot.mouseStages = d.stages
+          else if (Array.isArray(d.dpiStages)) barRoot.mouseStages = d.dpiStages
+          if (typeof d.activeStage === "number") barRoot.mouseActiveStage = d.activeStage
+          else if (typeof d.active_stage === "number") barRoot.mouseActiveStage = d.active_stage
+        } catch (e) {}
+      }
+    }
+  }
+  function refreshMouseState() {
+    if (!mouseStateProc.running) mouseStateProc.running = true
+  }
+  function setMouseStage(idx) {
+    mouseActiveStage = idx
+    Quickshell.execDetached(["python3", "-B", mouseScript, "active-stage", String(idx)])
+    var dpi = (mouseStages && mouseStages[idx]) ? String(mouseStages[idx]) : String(idx + 1)
+    triggerFlash("󰍽", "DPI " + dpi, false, 1400)
+  }
+
+  function toggleKbPower() {
+    _kbOn = !_kbOn
+    Quickshell.execDetached(["python3", "-B", kbScript, _kbOn ? "on" : "off"])
+    triggerFlash("󰌌", _kbOn ? "RGB ON" : barStrings.t("live.off"), false, 1400)
+  }
+  function setKbThemeSync(silent) {
+    _kbOn = true
+    _kbThemeSync = true
+    Quickshell.execDetached(["python3", "-B", kbScript, "theme-sync", "on"])
+    if (!silent) triggerFlash("󰌌", "RGB · " + barStrings.t("live.theme"), false, 1400)
+  }
+  function setKbMode(modeName) {
+    _kbOn = true
+    _kbMode = modeName
+    Quickshell.execDetached(["python3", "-B", kbScript, "mode", modeName])
+    triggerFlash("󰌌", modeName, false, 1400)
+  }
+  property int _pendingKbInt: -1
+  Timer {
+    id: kbIntDebounce
+    interval: 140
+    onTriggered: {
+      if (barRoot._pendingKbInt < 0) return
+      var v = barRoot._pendingKbInt
+      barRoot._pendingKbInt = -1
+      Quickshell.execDetached(["python3", "-B", barRoot.kbScript, "intensity", String(v)])
+    }
+  }
+  function setKbIntensity(val) {
+    var clamped = Math.max(0, Math.min(100, Math.round(val)))
+    _kbIntensity = clamped
+    _pendingKbInt = clamped
+    kbIntDebounce.restart()
+  }
+
+  function setMiniFace(faceName, silent) {
+    var f = String(faceName || "").trim()
+    if (!f) return
+    var path = miniFacesDir + "/" + f + ".png"
+    _miniResPath = path
+    Quickshell.execDetached(["bash", "-lc", "[ -f \"$2\" ] && [ -x \"$1\" ] && \"$1\" poner \"$2\" --fit cover >/dev/null 2>&1 || true", "_", miniTool, path])
+    if (!silent) {
+      var fKey = "face." + f
+      var lbl = barStrings.t(fKey)
+      triggerFlash("󰋩", barStrings.t("live.face").arg(lbl === fKey ? f : lbl), false, 1500)
+    }
+  }
+
+  function applyMonitorScene(sceneName) {
+    var s = String(sceneName || "").trim()
+    if (!s) return
+    Quickshell.execDetached(["python3", "-B", monitorScript, "scene-apply", s])
+    triggerFlash("󰍹", s, false, 1600)
+  }
 
   // ---------- Live Telemetry (CPU, GPU, RAM + GB, Temps, Net RX/TX — standalone fallback when corico.nucleo isn't running) ----------
   property int cpuPct: 0
@@ -882,6 +1206,21 @@ Scope {
   property int gpuTempC: 0
   property string netSpeedText: "0 KB/s"
   property real netActivityFrac: 0.04
+  property var cpuHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  property var gpuHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  property var ramHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  property var netHistory: [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+  function _appendRing(arr, val) {
+    var next = (arr || []).slice(-19)
+    next.push(val)
+    return next
+  }
+  function _pushSparkSamples() {
+    cpuHistory = _appendRing(cpuHistory, cpuPct)
+    if (gpuPct >= 0) gpuHistory = _appendRing(gpuHistory, gpuPct)
+    ramHistory = _appendRing(ramHistory, ramPct)
+    netHistory = _appendRing(netHistory, Math.round(netActivityFrac * 100))
+  }
   property real _prevBusy: -1
   property real _prevTotal: -1
   property real _prevRxBytes: -1
@@ -995,6 +1334,7 @@ Scope {
 
     // Keep polling GPU while expanded OR while GPU alert pill is active (prevents stuck red GPU pill!)
     if (_gpuAvailable && (expandedScreen !== "" || gpuPct >= 85) && !gpuProbe.running) gpuProbe.running = true
+    _pushSparkSamples()
   }
 
   Timer {
@@ -1005,9 +1345,10 @@ Scope {
     onTriggered: barRoot.sampleSystem()
   }
 
-  // ---------- Instant PipeWire Audio Volume + Clean Sink Switcher ----------
+  // ---------- Instant PipeWire Audio Volume + Mic Mute + Clean Sink Switcher ----------
   property int _wpctlVolumePct: 50
   property bool _wpctlVolumeMuted: false
+  property bool _wpctlMicMuted: false
   property bool volumeFlash: false
   property bool _volReady: false
 
@@ -1019,6 +1360,27 @@ Scope {
   readonly property bool volumeMuted: hasPwSinkAudio
     ? !!defaultSink.audio.muted
     : _wpctlVolumeMuted
+
+  readonly property var defaultSource: Pipewire.defaultAudioSource
+  readonly property bool hasPwSourceAudio: !!(defaultSource && defaultSource.audio)
+  readonly property bool micMuted: hasPwSourceAudio
+    ? !!defaultSource.audio.muted
+    : _wpctlMicMuted
+
+  function toggleMicMute() {
+    if (hasPwSourceAudio) {
+      defaultSource.audio.muted = !defaultSource.audio.muted
+      triggerFlash(defaultSource.audio.muted ? "󰍭" : "󰍬",
+        defaultSource.audio.muted ? barStrings.t("flash.micMuted") : barStrings.t("flash.micLive"),
+        defaultSource.audio.muted, 1500)
+    } else {
+      _wpctlMicMuted = !_wpctlMicMuted
+      Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"])
+      triggerFlash(_wpctlMicMuted ? "󰍭" : "󰍬",
+        _wpctlMicMuted ? barStrings.t("flash.micMuted") : barStrings.t("flash.micLive"),
+        _wpctlMicMuted, 1500)
+    }
+  }
 
   // Automatically trigger compact Dynamic Island Volume OSD when hardware keys change volume!
   onVolumePctChanged: {
@@ -1077,8 +1439,15 @@ Scope {
     objects: {
       var list = barRoot.candidateSinks.slice()
       if (barRoot.defaultSink && list.indexOf(barRoot.defaultSink) < 0) list.push(barRoot.defaultSink)
+      if (barRoot.defaultSource && list.indexOf(barRoot.defaultSource) < 0) list.push(barRoot.defaultSource)
       return list
     }
+  }
+
+  function selectAudioSink(sinkNode) {
+    if (!sinkNode) return
+    Pipewire.preferredDefaultAudioSink = sinkNode
+    triggerFlash("󰓃", _cleanSinkName(sinkNode.description || sinkNode.nickname || sinkNode.name), false, 1600)
   }
 
   function cycleAudioSink() {
@@ -1092,10 +1461,7 @@ Scope {
       if (defaultSink && sinks[j].id === defaultSink.id) { curIdx = j; break }
     }
     var nextSink = sinks[(curIdx + 1) % sinks.length]
-    if (nextSink) {
-      Pipewire.preferredDefaultAudioSink = nextSink
-      triggerFlash("󰓃", _cleanSinkName(nextSink.description || nextSink.nickname || nextSink.name), false, 1600)
-    }
+    if (nextSink) selectAudioSink(nextSink)
   }
 
   Timer { id: flashTimer; interval: 1600; onTriggered: barRoot.volumeFlash = false }
@@ -1242,7 +1608,7 @@ Scope {
 
   // ---------- Per-screen expansion + active tab state ----------
   property string expandedScreen: ""
-  property string activeTab: "deck"   // "deck" | "plugins" | "flow" | "cmd"
+  property string activeTab: "deck"   // "deck" | "plugins" | "flow" | "hw" | "cmd"
 
   function toggleExpand(screenName, tabName) {
     if (expandedScreen === screenName && !tabName) {
@@ -1255,19 +1621,27 @@ Scope {
       refreshVolume()
       refreshControlStates()
       sampleSystem()
+      if (!hasFreshNucleo() && !powerProbe.running) powerProbe.running = true
       notifHistoryFile.reload()
+      clipboardHistoryFile.reload()
       pomoFile.reload()
       nucleoReadingFile.reload()
       clauditoViewFile.reload()
       clauditoStatusFile.reload()
       mouseBattWatch.reload()
       mouseRulesWatch.reload()
+      if (activeTab === "hw") refreshMouseState()
       kbPowerFile.reload()
       kbLastFile.reload()
       kbThemeFile.reload()
+      kbIntensityFile.reload()
       miniIniFile.reload()
       monitorGameFile.reload()
+      monitorScenesFile.reload()
     }
+  }
+  onActiveTabChanged: {
+    if (expandedScreen !== "" && activeTab === "hw") refreshMouseState()
   }
   function collapseAll() { expandedScreen = "" }
 
@@ -1282,7 +1656,6 @@ Scope {
   })
   readonly property var compactStatusIds: ({
     "omarchy.indicators": true,
-    "omarchy.microphone": true,
     "omarchy.system-update": true
   })
   readonly property var infoWidgetIds: ({
@@ -1733,7 +2106,7 @@ Scope {
     return !!(barWidgetRegistry && typeof barWidgetRegistry.has === "function" && barWidgetRegistry.has(id))
   }
 
-  // ---------- IPC: `omarchy-shell corico.nucleo-bar toggle|expand|collapse|cmd|flow|plugins` ----------
+  // ---------- IPC: `omarchy-shell corico.nucleo-bar toggle|expand|collapse|cmd|flow|plugins|hw|toggleBarStyle` ----------
   ShellIpc {
     target: "corico.nucleo-bar"
     function toggle(): void {
@@ -1755,10 +2128,16 @@ Scope {
       var name = barRoot.focusedScreenName()
       if (name) barRoot.toggleExpand(name, "flow")
     }
+    function hw(): void {
+      var name = barRoot.focusedScreenName()
+      if (name) barRoot.toggleExpand(name, "hw")
+    }
     function cmd(): void {
       var name = barRoot.focusedScreenName()
       if (name) barRoot.toggleExpand(name, "cmd")
     }
+    function toggleBarStyle(): void { barRoot.toggleBarStyle() }
+    function mode(name: string): void { barRoot.applyMode(name) }
     function collapse(): void { barRoot.collapseAll() }
   }
 

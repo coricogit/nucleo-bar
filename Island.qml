@@ -8,15 +8,15 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Núcleo Bar v4.0 — Monolith Dynamic Island (Omarchy style).
-// The capsule IS the entire bar; clicking morphs it into a 4-view Command Deck
-// (DECK · PLUGINS · FLOW · CMD). Secondary live activities (Screen Recording
-// or Focus Timer) detach into a magnetic Satellite Pill floating beside the
-// compact island.
+// Núcleo Bar v5.0 — MONOLITH // OXIDE Unified Command Center (Fusion A + C).
+// Top bar switches cleanly between Precision Rail (C) and Centered Monolith (A)
+// with zero hover jumps and clean scale+opacity Command Deck expansion.
+// Expanded Command Deck fuses C's vertical icon rail & persistent bottom hardware
+// dock with A's persistent left context column + 5-view stage (DECK · PLUGINS ·
+// FLOW · HW · CMD).
 PanelWindow {
   id: win
 
-  // Bind to PanelWindow's native `screen` without shadowing it!
   required property var targetScreen
   required property var host
   required property var strings
@@ -26,8 +26,7 @@ PanelWindow {
   readonly property var monitor: targetScreen ? Hyprland.monitorFor(targetScreen) : null
   readonly property bool isFullIsland: !host || host.isFullIslandScreen(screenName)
 
-  // True only when a real fullscreen (bit 2, covering the full screen) is active,
-  // matching Omarchy's BarModel.fullscreenOn — maximized windows (bit 1) keep the island active!
+  // True only when a real fullscreen (bit 2, covering the full screen) is active
   readonly property bool underFullscreen: {
     if (!monitor || !targetScreen) return false
     var ws = monitor.activeWorkspace
@@ -53,9 +52,9 @@ PanelWindow {
   readonly property bool expanded: !!host && host.expandedScreen === screenName && !underFullscreen && !host.barHidden
   readonly property string edge: host ? host.position : "top"
 
-  // Hyprland IPC keyboard focus prime: brief Exclusive -> OnDemand so IPC-opened
-  // Command Deck & CMD palette immediately accept keystrokes without requiring a click!
+  // Hyprland IPC keyboard focus prime: Exclusive -> OnDemand so keyboard input works immediately
   property bool _focusPrimed: false
+  property bool sinkPickerOpen: false
   Timer {
     id: focusPrimeTimer
     interval: 45
@@ -67,17 +66,19 @@ PanelWindow {
   onExpandedChanged: {
     if (expanded) {
       _focusPrimed = false
+      sinkPickerOpen = false
       focusPrimeTimer.restart()
       if (host && host.activeTab === "cmd") Qt.callLater(deckTabs.focusCommandInput)
       else Qt.callLater(focusDismiss)
     } else {
       focusPrimeTimer.stop()
       _focusPrimed = false
+      sinkPickerOpen = false
       deckTabs.clearCommandInput()
     }
   }
 
-  // Omarchy theme tokens (strictly live-themed; sharp corners when Style.cornerRadius === 0)
+  // Omarchy live theme tokens
   readonly property color bg: Commons.Color.popups.background
   readonly property color fg: Commons.Color.popups.text
   readonly property color accent: Commons.Color.accent
@@ -85,9 +86,10 @@ PanelWindow {
   readonly property color dim: Qt.rgba(fg.r, fg.g, fg.b, 0.56)
   readonly property color track: Qt.rgba(fg.r, fg.g, fg.b, 0.14)
   readonly property color hot: Commons.Color.urgent.hslSaturation > 0.15 ? Commons.Color.urgent : "#e5484d"
+  readonly property color warm: "#e5a93c"
   readonly property string fontFamily: (host && host.fontFamily) || Style.font.family
 
-  // ---------- Omarchy per-monitor Workspaces (Lua-safe dispatchers) ----------
+  // ---------- Omarchy per-monitor Workspaces ----------
   readonly property int wsSlots: 10
   readonly property int activeWsId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
 
@@ -197,7 +199,6 @@ PanelWindow {
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
       if (name === "configreloaded") win.readWorkspaceMode()
-      // Only let the primary screen trigger global Hyprland IPC refreshes (avoids N-monitor duplicate refreshes)
       if (!win.isFullIsland) return
       var switched = name === "workspacev2" && win.monitor !== null && win.monitor.focused
       if (switched || name === "moveworkspacev2" || name === "changeworkspaceid"
@@ -218,7 +219,7 @@ PanelWindow {
   readonly property string activeTitle: {
     var t = ToplevelManager.activeToplevel
     var title = t && t.title ? String(t.title).trim() : ""
-    return title.length > 44 ? title.slice(0, 43) + "…" : title
+    return title.length > 40 ? title.slice(0, 39) + "…" : title
   }
 
   // ---------- Live MPRIS player + progress + track-change flash ----------
@@ -322,22 +323,41 @@ PanelWindow {
   readonly property string satelliteKind: {
     if (win.expanded || !host) return ""
     if (host.recordingActive) return "rec"
+    if (host.voiceActive) return "voice"
     if (host.pomoRunning) return "timer"
     if (highLoadAlert) return "load"
     return ""
   }
   readonly property bool showSatellite: satelliteKind !== ""
   readonly property bool showCompactApp: !anyEphemeralFlash && !isPlaying && activeApp !== ""
-    && (!isFullIsland || !host || host.compactUserPlugins.length < 4)
+    && (!isFullIsland || !host || host.compactUserPlugins.length < 4 || useRailLayout)
   readonly property bool showTip: !!host && host.tooltipText !== "" && host.tooltipScreen === screenName
 
   // ---------- Window geometry ----------
   readonly property int compactH: host ? host.compactHeight : Style.space(32)
   readonly property int edgePad: host ? host.edgeMargin : Style.space(6)
   readonly property int reservedH: compactH + edgePad * 2
-  readonly property int maxCompactW: targetScreen ? Math.max(Style.space(320), Math.round(targetScreen.width * 0.78)) : Style.space(960)
-  readonly property int maxExpandedW: Math.min(targetScreen ? Math.max(Style.space(520), targetScreen.width - Style.space(48)) : Style.space(820), Style.space(820))
-  readonly property int maxExpandedH: targetScreen ? Math.max(Style.space(420), targetScreen.height - Style.space(72)) : Style.space(820)
+  readonly property int maxCompactW: targetScreen ? Math.max(Style.space(320), Math.round(targetScreen.width * 0.84)) : Style.space(980)
+  readonly property bool useRailLayout: isFullIsland && !!host && host.barStyle === "rail" && maxCompactW >= Style.space(760)
+  readonly property int railTargetW: Math.min(maxCompactW, Style.space(960))
+  readonly property int maxExpandedW: Math.min(targetScreen ? Math.max(Style.space(640), targetScreen.width - Style.space(48)) : Style.space(960), Style.space(960))
+  readonly property int maxExpandedH: targetScreen ? Math.max(Style.space(480), targetScreen.height - Style.space(64)) : Style.space(860)
+
+  readonly property string sysBadgeText: {
+    if (!host || !host.activeMode) return "SYS//05"
+    if (host.activeMode === "deep") return "DEEP"
+    if (host.activeMode === "gaming") return "GAME"
+    if (host.activeMode === "call") return "CALL"
+    if (host.activeMode === "chill") return "CHILL"
+    return "SYS//05"
+  }
+
+  readonly property string powerPillText: {
+    var p = host ? host.powerProfile : "balanced"
+    if (p === "performance") return "󱐋 " + strings.t("power.short.performance")
+    if (p === "power-saver") return "󰌪 " + strings.t("power.short.power-saver")
+    return "󰾅 " + strings.t("power.short.balanced")
+  }
 
   visible: !!host && !host.barHidden
   color: "transparent"
@@ -383,9 +403,10 @@ PanelWindow {
       if (event.key === Qt.Key_Escape) {
         win.host.collapseAll(); event.accepted = true
       } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
-        var order = ["deck", "plugins", "flow", "cmd"]
+        var order = ["deck", "plugins", "flow", "hw", "cmd"]
         var dir = (event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier)) ? -1 : 1
-        var nextTab = order[(order.indexOf(win.host.activeTab) + dir + order.length) % order.length]
+        var cur = order.indexOf(win.host.activeTab)
+        var nextTab = order[((cur < 0 ? 0 : cur) + dir + order.length) % order.length]
         win.host.activeTab = nextTab
         if (nextTab === "cmd") Qt.callLater(deckTabs.focusCommandInput)
         event.accepted = true
@@ -403,6 +424,8 @@ PanelWindow {
         win.activePlayer.togglePlaying(); event.accepted = true
       } else if (event.key === Qt.Key_M) {
         win.host.toggleMute(); event.accepted = true
+      } else if (event.key === Qt.Key_V) {
+        win.host.toggleMicMute(); event.accepted = true
       } else if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal || event.key === Qt.Key_Up) {
         win.host.stepVolume(5); event.accepted = true
       } else if (event.key === Qt.Key_Minus || event.key === Qt.Key_Down) {
@@ -425,7 +448,7 @@ PanelWindow {
     }
   }
 
-  // Centered anchor under the Dynamic Island for on-demand plugin panels
+  // Centered anchor under the top bar for on-demand plugin panels
   Item {
     id: widgetAnchor
     width: 1
@@ -434,7 +457,7 @@ PanelWindow {
     y: win.edge !== "bottom" ? Math.round(islandCluster.y + island.height) : Math.round(islandCluster.y)
   }
 
-  // ==================== CLUSTER: MAIN MONOLITH ISLAND + MAGNETIC SATELLITE PILL ====================
+  // ==================== CLUSTER: TOP BAR (RAIL OR MONOLITH) + MAGNETIC SATELLITE PILL ====================
   Row {
     id: islandCluster
     LayoutMirroring.enabled: Commons.I18n.rightToLeft
@@ -450,28 +473,28 @@ PanelWindow {
     visible: !win.expanded || opacity > 0.01
     Behavior on opacity { NumberAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic } }
 
-    // -------------------- COMPACT MONOLITH DYNAMIC ISLAND (rock-solid, zero hover jumps) --------------------
+    // -------------------- COMPACT BAR (Precision Rail C or Monolith A — zero hover jumps!) --------------------
     BorderSurface {
       id: island
 
-      readonly property real compactW: Math.min(win.maxCompactW, Math.max(Style.space(180), compactRow.implicitWidth + Style.space(22)))
+      readonly property real monolithW: Math.min(win.maxCompactW, Math.max(Style.space(190), compactRow.naturalContentW + Style.space(26)))
       readonly property bool alertBorder: !!win.host && (win.host.recordingActive || (win.host.flashActive && win.host.flashUrgent))
 
-      width: compactW
+      width: win.useRailLayout && !win.anyEphemeralFlash ? win.railTargetW : monolithW
       height: win.compactH
       clip: true
       radius: Style.cornerRadius
-      color: Qt.rgba(win.bg.r, win.bg.g, win.bg.b, 0.92)
+      color: Qt.rgba(win.bg.r, win.bg.g, win.bg.b, 0.93)
       borderSpec: Border.flat(
         alertBorder
           ? Qt.rgba(win.hot.r, win.hot.g, win.hot.b, 0.88)
-          : (islandHover.hovered ? Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.60) : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.28)),
+          : (islandHover.hovered ? Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.62) : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.28)),
         Math.max(1, Style.spacing.hairline)
       )
 
       HoverHandler { id: islandHover }
 
-      // Precision Omarchy Corner Reticles (┌ ┐ └ ┘) — non-mirrored so RTL keeps all 4 corners intact
+      // Precision Corner Reticles (┌ ┐ └ ┘)
       Item {
         z: 6
         anchors.fill: parent
@@ -479,8 +502,8 @@ PanelWindow {
         LayoutMirroring.childrenInherit: true
 
         readonly property color reticleColor: island.alertBorder ? win.hot : win.accentSolid
-        readonly property real reticleOpacity: (islandHover.hovered || island.alertBorder) ? 0.95 : 0.55
-        readonly property int reticleLen: Style.space(7)
+        readonly property real reticleOpacity: (islandHover.hovered || island.alertBorder) ? 0.95 : 0.62
+        readonly property int reticleLen: Style.space(8)
         readonly property int reticleThick: Math.max(2, Style.space(2))
 
         Rectangle { anchors.left: parent.left; anchors.top: parent.top; width: parent.reticleLen; height: parent.reticleThick; color: parent.reticleColor; opacity: parent.reticleOpacity }
@@ -493,7 +516,7 @@ PanelWindow {
         Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: parent.reticleThick; height: parent.reticleLen; color: parent.reticleColor; opacity: parent.reticleOpacity }
       }
 
-      // 2 px razor-sharp live MPRIS progress hairline along the bottom edge of the compact capsule
+      // 2px MPRIS progress hairline along bottom edge
       Rectangle {
         z: 5
         visible: !win.expanded && win.isPlaying && win.trackLength > 0 && !win.host.volumeFlash
@@ -505,7 +528,7 @@ PanelWindow {
         Behavior on width { NumberAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
       }
 
-      // Compact background interactions
+      // Compact background click & scroll
       MouseArea {
         anchors.fill: parent
         enabled: !win.expanded
@@ -522,15 +545,22 @@ PanelWindow {
         }
       }
 
-      // -------------------- STATE 1: COMPACT MONOLITH CAPSULE --------------------
+      // -------------------- COMPACT CONTENT (SINGLE WIDGET INSTANCE TREE FOR BOTH RAIL & MONOLITH!) --------------------
       Row {
         id: compactRow
         z: 1
         anchors.centerIn: parent
-        spacing: Style.space(8)
+        spacing: 0
+
+        readonly property real naturalContentW: win.anyEphemeralFlash
+          ? (volFlashRow.visible ? volFlashRow.implicitWidth : (actFlashRow.visible ? actFlashRow.implicitWidth : trackFlashRow.implicitWidth))
+          : (leftZone.implicitWidth + centerZone.implicitWidth + rightZone.implicitWidth + Style.space(18) * 2)
+        readonly property real innerRailW: Math.max(0, island.width - Style.space(26))
+        readonly property real railExtraW: Math.max(0, innerRailW - (leftZone.implicitWidth + centerZone.implicitWidth + rightZone.implicitWidth))
 
         // === FLASH 1: VOLUME OSD ===
         Row {
+          id: volFlashRow
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(6)
           visible: !!win.host && win.host.volumeFlash
@@ -557,8 +587,9 @@ PanelWindow {
           }
         }
 
-        // === FLASH 2: LIVE ACTIVITY (KEYBOARD / TOGGLES / PINS / TIMER) ===
+        // === FLASH 2: LIVE ACTIVITY ===
         Row {
+          id: actFlashRow
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(6)
           visible: !!win.host && !win.host.volumeFlash && win.host.flashActive
@@ -574,13 +605,14 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
             color: win.host.flashUrgent ? win.hot : win.fg
-            elide: Text.ElideRight; width: Math.min(implicitWidth, Style.space(220))
+            elide: Text.ElideRight; width: Math.min(implicitWidth, Style.space(240))
             text: win.host.flashText
           }
         }
 
-        // === FLASH 3: TRACK CHANGE LIVE PREVIEW ===
+        // === FLASH 3: TRACK CHANGE ===
         Row {
+          id: trackFlashRow
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(6)
           visible: !win.host.volumeFlash && !win.host.flashActive && win.trackFlash && win.trackTitle !== ""
@@ -606,61 +638,97 @@ PanelWindow {
           }
         }
 
-        // === NORMAL COMPACT STATE ===
+        // === ZONE 1 (LEFT): SYS/MODE TAG + WORKSPACES ===
         Row {
-          id: compactWsRow
+          id: leftZone
           anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(2)
+          spacing: Style.space(6)
           visible: !win.anyEphemeralFlash
 
-          Repeater {
-            model: win.workspaces
-            Rectangle {
-              id: wsPill
-              required property var modelData
-              width: Math.max(Style.space(19), wsTxt.implicitWidth + Style.space(8))
-              height: Math.max(Style.space(19), win.compactH - Style.space(9))
-              radius: Style.cornerRadius
-              color: wsPill.modelData.active
-                ? Style.selectedFillFor(win.fg, win.accent)
-                : (wsMouse.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : "transparent")
-              border.width: wsPill.modelData.active ? Math.max(1, Style.spacing.hairline) : 0
-              border.color: Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.58)
+          Rectangle {
+            visible: win.isFullIsland
+            anchors.verticalCenter: parent.verticalCenter
+            width: sysTagTxt.implicitWidth + Style.space(10)
+            height: Math.max(Style.space(19), win.compactH - Style.space(10))
+            radius: Style.cornerRadius
+            color: win.host && win.host.activeMode ? Style.selectedFillFor(win.fg, win.accent) : Qt.rgba(win.accentSolid.r, win.accentSolid.g, win.accentSolid.b, 0.14)
+            border.width: Math.max(1, Style.spacing.hairline)
+            border.color: Qt.rgba(win.accentSolid.r, win.accentSolid.g, win.accentSolid.b, 0.45)
 
-              Text {
-                id: wsTxt
-                anchors.centerIn: parent
-                textFormat: Text.PlainText
-                text: wsPill.modelData.active ? win.modeGlyph(win.activeMode) : wsPill.modelData.label
-                font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: wsPill.modelData.active
-                color: wsPill.modelData.active ? win.fg : (wsPill.modelData.occupied ? Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.72) : win.dim)
-              }
-              MouseArea {
-                id: wsMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                  if (wsPill.modelData.active) win.cycleWorkspaceMode()
-                  else win.focusWorkspace(wsPill.modelData.id)
+            Text {
+              id: sysTagTxt
+              anchors.centerIn: parent
+              textFormat: Text.PlainText
+              font.family: win.fontFamily
+              font.pixelSize: Style.font.caption - 1
+              font.bold: true
+              color: win.accentSolid
+              text: win.sysBadgeText
+            }
+          }
+
+          Row {
+            id: compactWsRow
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(2)
+
+            Repeater {
+              model: win.workspaces
+              Rectangle {
+                id: wsPill
+                required property var modelData
+                width: Math.max(Style.space(19), wsTxt.implicitWidth + Style.space(8))
+                height: Math.max(Style.space(19), win.compactH - Style.space(9))
+                radius: Style.cornerRadius
+                color: wsPill.modelData.active
+                  ? Style.selectedFillFor(win.fg, win.accent)
+                  : (wsMouse.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : "transparent")
+                border.width: wsPill.modelData.active ? Math.max(1, Style.spacing.hairline) : 0
+                border.color: Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.58)
+
+                Text {
+                  id: wsTxt
+                  anchors.centerIn: parent
+                  textFormat: Text.PlainText
+                  text: wsPill.modelData.active ? win.modeGlyph(win.activeMode) : wsPill.modelData.label
+                  font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: wsPill.modelData.active
+                  color: wsPill.modelData.active ? win.fg : (wsPill.modelData.occupied ? Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.72) : win.dim)
                 }
-                onWheel: function(wheel) { win.scrollWorkspaces(wheel.angleDelta.y) }
+                MouseArea {
+                  id: wsMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: {
+                    if (wsPill.modelData.active) win.cycleWorkspaceMode()
+                    else win.focusWorkspace(wsPill.modelData.id)
+                  }
+                  onWheel: function(wheel) { win.scrollWorkspaces(wheel.angleDelta.y) }
+                }
               }
             }
           }
         }
 
-        Rectangle {
-          visible: !win.anyEphemeralFlash && win.workspaces.length > 0
-            && (win.isPlaying || win.showCompactApp || (win.isFullIsland && (compactStatusRow.implicitWidth > 0 || compactPluginsRow.implicitWidth > 0)))
+        // Dynamic Spacer Left (pushes zones apart cleanly in Rail mode; crisp divider in Monolith mode)
+        Item {
+          id: leftSpacer
+          visible: !win.anyEphemeralFlash
           anchors.verticalCenter: parent.verticalCenter
-          width: Math.max(1, Style.spacing.hairline); height: win.compactH * 0.44; color: win.track
+          width: win.useRailLayout ? Math.max(Style.space(12), Math.floor(compactRow.railExtraW / 2)) : Style.space(17)
+          height: win.compactH
+          Rectangle {
+            visible: !win.useRailLayout && centerZone.implicitWidth > 0
+            anchors.centerIn: parent
+            width: Math.max(1, Style.spacing.hairline); height: win.compactH * 0.44; color: win.track
+          }
         }
 
-        // Center activity (Mini-art + 4-bar Equalizer + Title + Hover Peek Controls) + Dynamic Indicators
+        // === ZONE 2 (CENTER): MEDIA / APP + INLINE TELEMETRY (IN RAIL MODE) + STATUS WIDGETS ===
         Row {
+          id: centerZone
           anchors.verticalCenter: parent.verticalCenter
-          spacing: 0
+          spacing: Style.space(8)
           visible: !win.anyEphemeralFlash
 
           Item {
@@ -712,12 +780,11 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption
                 color: win.fg; elide: Text.ElideRight
-                width: Math.min(implicitWidth, win.isFullIsland ? Style.space(115) : Style.space(145))
+                width: Math.min(implicitWidth, win.useRailLayout ? Style.space(132) : Style.space(112))
                 text: win.trackTitle
               }
             }
 
-            // Direct media click toggles Play/Pause; middle-click skips (zero hover width shift)
             MouseArea {
               anchors.fill: parent
               acceptedButtons: Qt.LeftButton | Qt.MiddleButton
@@ -737,6 +804,33 @@ PanelWindow {
             color: win.dim; text: win.activeApp
           }
 
+          // Inline Precision Telemetry Ticker (shown in Precision Rail mode on wide displays)
+          Row {
+            visible: win.useRailLayout && island.width >= Style.space(840) && !!win.host
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(7)
+
+            Rectangle {
+              visible: win.isPlaying || win.showCompactApp
+              anchors.verticalCenter: parent.verticalCenter
+              width: Math.max(1, Style.spacing.hairline); height: win.compactH * 0.42; color: win.track
+            }
+            Text {
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption
+              color: win.host && win.host.cpuPct >= 85 ? win.hot : win.dim
+              text: "CPU " + Commons.I18n.formatNumber(win.host ? win.host.cpuPct : 0, 0) + "%"
+                + (win.host && win.host.cpuTempC > 0 ? (" " + Commons.I18n.formatNumber(win.host.cpuTempC, 0) + "°") : "")
+            }
+            Text {
+              visible: !!win.host && win.host.gpuPct >= 0
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption
+              color: win.host && win.host.gpuPct >= 90 ? win.hot : win.dim
+              text: "· GPU " + Commons.I18n.formatNumber(win.host ? Math.max(0, win.host.gpuPct) : 0, 0) + "%"
+            }
+          }
+
           Row {
             id: compactStatusRow
             anchors.verticalCenter: parent.verticalCenter
@@ -747,50 +841,85 @@ PanelWindow {
                 required property var modelData
                 host: win.host; screenName: win.screenName
                 widgetId: modelData.id; widgetSettings: modelData.settings
-                slotHeight: win.compactH; gapBefore: Style.space(4)
+                slotHeight: win.compactH; gapBefore: Style.space(2)
                 underFullscreen: win.underFullscreen
               }
             }
           }
         }
 
-        Rectangle {
-          visible: !win.anyEphemeralFlash && win.isFullIsland && compactPluginsRow.implicitWidth > 0
-            && (win.isPlaying || win.showCompactApp || compactStatusRow.implicitWidth > 0)
-          anchors.verticalCenter: parent.verticalCenter
-          width: Math.max(1, Style.spacing.hairline); height: win.compactH * 0.44; color: win.track
-        }
-
-        // Live Pinned User Plugins
-        Row {
-          id: compactPluginsRow
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: 0
+        // Dynamic Spacer Right
+        Item {
+          id: rightSpacer
           visible: !win.anyEphemeralFlash
-
-          Repeater {
-            model: win.isFullIsland && win.host ? win.host.compactUserPlugins : []
-            WidgetSlot {
-              required property var modelData
-              host: win.host; screenName: win.screenName
-              widgetId: modelData.id; widgetSettings: modelData.settings
-              slotHeight: win.compactH; gapAfter: Style.space(2)
-              underFullscreen: win.underFullscreen
-            }
+          anchors.verticalCenter: parent.verticalCenter
+          width: win.useRailLayout ? Math.max(Style.space(12), compactRow.railExtraW - leftSpacer.width) : Style.space(17)
+          height: win.compactH
+          Rectangle {
+            visible: !win.useRailLayout && (centerZone.implicitWidth > 0 || leftZone.implicitWidth > 0)
+            anchors.centerIn: parent
+            width: Math.max(1, Style.spacing.hairline); height: win.compactH * 0.44; color: win.track
           }
         }
 
-        Rectangle {
-          visible: !win.anyEphemeralFlash
-          anchors.verticalCenter: parent.verticalCenter
-          width: Math.max(1, Style.spacing.hairline); height: win.compactH * 0.44; color: win.track
-        }
-
-        // Right wing: DND / Mute micro-indicators + Compact Clock + Expand Cue
+        // === ZONE 3 (RIGHT): PINNED PLUGINS + MIC MUTE + STATUS + CLOCK + CHEVRON ===
         Row {
+          id: rightZone
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(6)
           visible: !win.anyEphemeralFlash
+
+          Row {
+            id: compactPluginsRow
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 0
+            Repeater {
+              model: win.isFullIsland && win.host ? win.host.compactUserPlugins : []
+              WidgetSlot {
+                required property var modelData
+                host: win.host; screenName: win.screenName
+                widgetId: modelData.id; widgetSettings: modelData.settings
+                slotHeight: win.compactH; gapAfter: Style.space(2)
+                underFullscreen: win.underFullscreen
+              }
+            }
+          }
+
+          Rectangle {
+            visible: win.isFullIsland && compactPluginsRow.implicitWidth > 0
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(1, Style.spacing.hairline); height: win.compactH * 0.44; color: win.track
+          }
+
+          // Quick Mic Mute Pill (click toggles PipeWire default source mute directly!)
+          Rectangle {
+            id: compactMicBtn
+            visible: win.isFullIsland && !!win.host
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(22); height: Style.space(22)
+            radius: Style.cornerRadius
+            color: win.host && win.host.micMuted
+              ? Qt.rgba(win.hot.r, win.hot.g, win.hot.b, 0.20)
+              : (micBarMouse.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : "transparent")
+            border.width: win.host && win.host.micMuted ? Math.max(1, Style.spacing.hairline) : 0
+            border.color: win.hot
+
+            Text {
+              anchors.centerIn: parent
+              textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption
+              color: win.host && win.host.micMuted ? win.hot : win.dim
+              text: win.host && win.host.micMuted ? "󰍭" : "󰍬"
+            }
+            MouseArea {
+              id: micBarMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onEntered: if (win.host) win.host.showTooltip(compactMicBtn, win.host.micMuted ? win.strings.t("mic.tipMuted") : win.strings.t("mic.tipLive"))
+              onExited: if (win.host) win.host.hideTooltip(compactMicBtn)
+              onClicked: if (win.host) win.host.toggleMicMute()
+            }
+          }
 
           Text {
             visible: !!win.host && win.host.dndActive
@@ -819,8 +948,7 @@ PanelWindow {
       }
     }
 
-    // -------------------- DETACHED MAGNETIC SATELLITE PILL --------------------
-    // Splits cleanly beside the compact capsule when Screen Recording, Focus Timer, or High Load runs!
+    // -------------------- DETACHED MAGNETIC SATELLITE PILL (REC · VOICE · POMODORO · HIGH LOAD) --------------------
     BorderSurface {
       id: satellitePill
       visible: win.showSatellite
@@ -831,7 +959,9 @@ PanelWindow {
       radius: Style.cornerRadius
       color: Qt.rgba(win.bg.r, win.bg.g, win.bg.b, 0.94)
       borderSpec: Border.flat(
-        (win.satelliteKind === "rec" || win.satelliteKind === "load") ? win.hot : win.accentSolid,
+        (win.satelliteKind === "rec" || win.satelliteKind === "load")
+          ? win.hot
+          : (win.satelliteKind === "voice" ? win.warm : win.accentSolid),
         Math.max(1, Style.spacing.hairline)
       )
 
@@ -845,7 +975,9 @@ PanelWindow {
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(7); height: Style.space(7)
           radius: Style.cornerRadius > 0 ? width / 2 : 0
-          color: (win.satelliteKind === "rec" || win.satelliteKind === "load") ? win.hot : win.accentSolid
+          color: (win.satelliteKind === "rec" || win.satelliteKind === "load")
+            ? win.hot
+            : (win.satelliteKind === "voice" ? win.warm : win.accentSolid)
           SequentialAnimation on opacity {
             running: win.visible && !win.underFullscreen && win.showSatellite && !Style.reduceMotion
             loops: Animation.Infinite
@@ -861,14 +993,18 @@ PanelWindow {
           font.family: win.fontFamily
           font.pixelSize: Style.font.caption
           font.bold: true
-          color: (win.satelliteKind === "rec" || win.satelliteKind === "load") ? win.hot : win.fg
+          color: (win.satelliteKind === "rec" || win.satelliteKind === "load")
+            ? win.hot
+            : (win.satelliteKind === "voice" ? win.warm : win.fg)
           text: win.satelliteKind === "rec"
             ? (win.strings.t("rec") + " " + win.formatDuration(win.host ? win.host.recordingSeconds : 0))
-            : (win.satelliteKind === "load"
-              ? (win.host && win.host.gpuPct >= 90
-                  ? ("󰓅 GPU " + Commons.I18n.formatNumber(win.host.gpuPct, 0) + "%")
-                  : ("󰓅 CPU " + Commons.I18n.formatNumber(win.host ? win.host.cpuPct : 0, 0) + "%"))
-              : ((win.host && win.host.pomoPhase === "break" ? "󰅶 " : "󰔟 ") + win.formatDuration(win.host ? win.host.pomoSeconds : 0)))
+            : (win.satelliteKind === "voice"
+              ? ("󰍬 " + win.strings.t("voice.listening"))
+              : (win.satelliteKind === "load"
+                ? (win.host && win.host.gpuPct >= 90
+                    ? ("󰓅 GPU " + Commons.I18n.formatNumber(win.host.gpuPct, 0) + "%")
+                    : ("󰓅 CPU " + Commons.I18n.formatNumber(win.host ? win.host.cpuPct : 0, 0) + "%"))
+                : ((win.host && win.host.pomoPhase === "break" ? "󰅶 " : "󰔟 ") + win.formatDuration(win.host ? win.host.pomoSeconds : 0))))
         }
       }
 
@@ -877,6 +1013,7 @@ PanelWindow {
         cursorShape: Qt.PointingHandCursor
         onClicked: {
           if (win.satelliteKind === "rec") win.host.stopRecording()
+          else if (win.satelliteKind === "voice") win.host.toggleVoiceDictation()
           else if (win.satelliteKind === "load" && win.host.hasWidget("corico.nucleo")) win.host.summonBarWidget("corico.nucleo", win.screenName)
           else win.host.toggleExpand(win.screenName, "flow")
         }
@@ -884,7 +1021,7 @@ PanelWindow {
     }
   }
 
-  // ==================== EXPANDED 4-VIEW COMMAND DECK (clean scale+fade, zero stretch!) ====================
+  // ==================== EXPANDED MONOLITH // OXIDE COMMAND DECK (scale+fade, ZERO stretch!) ====================
   BorderSurface {
     id: expandedCard
     z: 10
@@ -897,9 +1034,11 @@ PanelWindow {
     anchors.topMargin: win.edge !== "bottom" ? win.edgePad : 0
     anchors.bottomMargin: win.edge === "bottom" ? win.edgePad : 0
 
-    readonly property real expandedContentH: expandedHeader.height + Style.spacing.md
-      + hdrSep.height + Style.spacing.md + deckTabs.implicitHeight
-      + Style.spacing.sm + kbdFooter.implicitHeight + expandedRoot.anchors.margins * 2 + Style.space(8)
+    readonly property real leftSideH: Math.max(vRailCol.implicitHeight, ctxCol.implicitHeight)
+    readonly property real rightSideH: stageHdr.implicitHeight + Style.space(10) + deckTabs.implicitHeight
+    readonly property real expandedContentH: Math.max(leftSideH, rightSideH)
+      + Style.space(12) + hwDockSep.height + Style.space(10) + hwDockRow.height
+      + Style.space(8) + kbdFooter.implicitHeight + expandedRoot.anchors.margins * 2 + Style.space(6)
 
     width: win.maxExpandedW
     height: Math.min(win.maxExpandedH, expandedContentH)
@@ -914,21 +1053,20 @@ PanelWindow {
     transformOrigin: win.edge === "bottom" ? Item.Bottom : Item.Top
 
     Behavior on opacity {
-      NumberAnimation { duration: Style.duration(win.expanded ? 180 : 110); easing.type: Easing.OutCubic }
+      NumberAnimation { duration: Style.duration(win.expanded ? 175 : 110); easing.type: Easing.OutCubic }
     }
     Behavior on scale {
-      NumberAnimation { duration: Style.duration(win.expanded ? 180 : 110); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+      NumberAnimation { duration: Style.duration(win.expanded ? 175 : 110); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
     }
-    // Smooth height adaptation ONLY when switching tabs while already open (never during open/close!)
     Behavior on height {
       enabled: win.expanded && expandedCard.opacity > 0.95
       NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic }
     }
 
-    // Absorb clicks inside the expanded menu so they don't hit dismissCatcher
+    // Absorb internal clicks so dismissCatcher never fires on panel clicks
     MouseArea { anchors.fill: parent; enabled: win.expanded; z: -1 }
 
-    // Precision Omarchy Corner Reticles (┌ ┐ └ ┘)
+    // Precision Corner Reticles (┌ ┐ └ ┘)
     Item {
       z: 6
       anchors.fill: parent
@@ -936,7 +1074,7 @@ PanelWindow {
       LayoutMirroring.childrenInherit: true
 
       readonly property color reticleColor: win.accentSolid
-      readonly property int reticleLen: Style.space(7)
+      readonly property int reticleLen: Style.space(9)
       readonly property int reticleThick: Math.max(2, Style.space(2))
 
       Rectangle { anchors.left: parent.left; anchors.top: parent.top; width: parent.reticleLen; height: parent.reticleThick; color: parent.reticleColor; opacity: 0.95 }
@@ -952,122 +1090,808 @@ PanelWindow {
     Item {
       id: expandedRoot
       anchors.fill: parent
-      anchors.margins: Style.space(18)
+      anchors.margins: Style.space(16)
 
-      // Sticky Header: Clickable Clock/Calendar + REC + Screenshot + Omarchy Menu + Close
+      // ---------- MAIN 3-COLUMN FUSION BODY: VERTICAL RAIL (C) + PERSISTENT LEFT CONTEXT (A) + ACTIVE STAGE ----------
       Item {
-        id: expandedHeader
+        id: mainBody
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        implicitHeight: Math.max(hdrClockBtn.implicitHeight, hdrRight.implicitHeight)
-        height: implicitHeight
+        anchors.bottom: hwDockSep.top
+        anchors.bottomMargin: Style.space(12)
 
+        // 1. Far-left Vertical Icon Rail (Cyber-Oxide C)
         Item {
-          id: hdrClockBtn
+          id: vRailWrap
           anchors.left: parent.left
-          anchors.right: hdrRight.left
-          anchors.rightMargin: Style.spacing.md
-          implicitHeight: hdrLeft.implicitHeight
-          height: implicitHeight
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
+          width: Style.space(46)
 
           Column {
-            id: hdrLeft
-            width: parent.width
-            spacing: Style.space(2)
+            id: vRailCol
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            spacing: Style.space(6)
 
-            Text {
-              width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-              font.family: win.fontFamily; font.pixelSize: Style.font.title + Style.space(4); font.bold: true
-              color: clockMouse.containsMouse ? win.accentSolid : win.fg
-              text: win.headerTimeText
-            }
-            Text {
-              width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-              font.family: win.fontFamily; font.pixelSize: Style.font.bodySmall
-              color: clockMouse.containsMouse ? win.fg : win.dim
-              text: win.headerDateText + (win.activeTitle !== "" ? "  ·  " + win.activeTitle : "")
+            Repeater {
+              model: [
+                { id: "deck",    glyph: "◈", tip: win.strings.t("tab.deck"),    badge: "" },
+                { id: "plugins", glyph: "⬡", tip: win.strings.t("tab.plugins"), badge: win.host ? Commons.I18n.formatNumber(win.host.compactUserPlugins.length, 0) : "" },
+                { id: "flow",    glyph: "◎", tip: win.strings.t("tab.flow"),    badge: win.host && win.host.recentNotifications.length > 0 ? Commons.I18n.formatNumber(win.host.recentNotifications.length, 0) : "" },
+                { id: "hw",      glyph: "󰾰", tip: win.strings.t("tab.hw"),      badge: "" },
+                { id: "cmd",     glyph: "⌘", tip: win.strings.t("tab.cmd"),     badge: "" }
+              ]
+
+              Rectangle {
+                id: railTabBtn
+                required property var modelData
+                readonly property bool isCurrent: !!win.host && win.host.activeTab === modelData.id
+                width: Style.space(42)
+                height: Style.space(42)
+                radius: Style.cornerRadius
+                color: isCurrent
+                  ? Style.selectedFillFor(win.fg, win.accent)
+                  : (rtMouse.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : Style.normalFillFor(win.fg, win.accent))
+                border.width: Math.max(1, Style.spacing.hairline)
+                border.color: isCurrent ? win.accentSolid : win.track
+
+                Rectangle {
+                  visible: railTabBtn.isCurrent
+                  anchors.left: parent.left
+                  anchors.top: parent.top
+                  anchors.bottom: parent.bottom
+                  anchors.topMargin: Style.space(6)
+                  anchors.bottomMargin: Style.space(6)
+                  width: Math.max(3, Style.space(3))
+                  color: win.accentSolid
+                }
+
+                Text {
+                  anchors.centerIn: parent
+                  textFormat: Text.PlainText
+                  font.family: win.fontFamily
+                  font.pixelSize: Style.font.title
+                  color: railTabBtn.isCurrent ? win.fg : win.dim
+                  text: railTabBtn.modelData.glyph
+                }
+
+                Text {
+                  visible: railTabBtn.modelData.badge !== ""
+                  anchors.right: parent.right
+                  anchors.top: parent.top
+                  anchors.rightMargin: Style.space(3)
+                  anchors.topMargin: Style.space(2)
+                  textFormat: Text.PlainText
+                  font.family: win.fontFamily
+                  font.pixelSize: Math.max(9, Style.font.caption - 2)
+                  font.bold: true
+                  color: win.accentSolid
+                  text: railTabBtn.modelData.badge
+                }
+
+                MouseArea {
+                  id: rtMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onEntered: if (win.host) win.host.showTooltip(railTabBtn, railTabBtn.modelData.tip)
+                  onExited: if (win.host) win.host.hideTooltip(railTabBtn)
+                  onClicked: {
+                    win.host.activeTab = railTabBtn.modelData.id
+                    if (railTabBtn.modelData.id === "cmd") Qt.callLater(deckTabs.focusCommandInput)
+                    else Qt.callLater(win.focusDismiss)
+                  }
+                }
+              }
             }
           }
 
-          MouseArea {
-            id: clockMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: win.host && win.host.hasWidget("omarchy.clock") ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: if (win.host && win.host.hasWidget("omarchy.clock")) win.host.summonBarWidget("omarchy.clock", win.screenName)
+          // Bottom Rail Utilities: Switch Top Bar Style (Rail C <-> Monolith A), Omarchy Menu, Close
+          Column {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            spacing: Style.space(6)
+
+            Button {
+              id: barStyleBtn
+              width: Style.space(42); height: Style.space(36)
+              foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.body
+              bordered: true; selected: !!win.host && win.host.barStyle === "rail"
+              horizontalPadding: 0; verticalPadding: 0
+              text: win.host && win.host.barStyle === "rail" ? "󰕰" : "󰀻"
+              tooltipText: win.host && win.host.barStyle === "rail" ? win.strings.t("bar.switchToMonolith") : win.strings.t("bar.switchToRail")
+              onClicked: win.host.toggleBarStyle()
+            }
+            Button {
+              width: Style.space(42); height: Style.space(36)
+              foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.body
+              bordered: true; horizontalPadding: 0; verticalPadding: 0
+              text: "󰣇"
+              tooltipText: win.strings.t("action.menu")
+              onClicked: win.host.openOmarchyMenu()
+            }
+            Button {
+              width: Style.space(42); height: Style.space(36)
+              foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.body
+              bordered: true; horizontalPadding: 0; verticalPadding: 0
+              text: "×"
+              tooltipText: win.strings.t("close")
+              onClicked: win.host.collapseAll()
+            }
           }
         }
 
-        Row {
-          id: hdrRight
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.spacing.sm
+        // Hairline divider between Rail and Context Column
+        Rectangle {
+          id: railSep
+          anchors.left: vRailWrap.right
+          anchors.leftMargin: Style.space(8)
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
+          width: Math.max(1, Style.spacing.hairline)
+          color: win.track
+        }
 
-          Button {
-            foreground: win.host && win.host.recordingActive ? win.hot : win.fg
-            accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.bodySmall
-            bordered: true; selected: !!(win.host && win.host.recordingActive)
-            horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
-            text: "● " + win.strings.t("rec")
-            tooltipText: win.strings.t("flow.video")
-            onClicked: win.host.startOrStopRecording()
+        // 2. Persistent Left Context Column (Monolith Split A — always visible across all 5 tabs!)
+        Flickable {
+          id: ctxFlick
+          anchors.left: railSep.right
+          anchors.leftMargin: Style.space(12)
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
+          width: Style.space(282)
+          contentWidth: width
+          contentHeight: ctxCol.implicitHeight
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+
+          WheelScroll { flickable: ctxFlick }
+
+          Column {
+            id: ctxCol
+            width: ctxFlick.width
+            spacing: Style.space(10)
+
+            // 2A. Clock + Date + Power Profile + Quick Actions
+            BorderSurface {
+              width: parent.width
+              implicitHeight: clockCardCol.implicitHeight + Style.space(22)
+              height: implicitHeight
+              radius: Style.cornerRadius
+              color: Style.normalFillFor(win.fg, win.accent)
+              borderSpec: Border.flat(win.track, Math.max(1, Style.spacing.hairline))
+
+              Column {
+                id: clockCardCol
+                anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Style.space(11)
+                spacing: Style.space(10)
+
+                Item {
+                  width: parent.width
+                  implicitHeight: Math.max(clockTextCol.implicitHeight, powerBtn.implicitHeight)
+                  height: implicitHeight
+
+                  Column {
+                    id: clockTextCol
+                    anchors.left: parent.left
+                    anchors.right: powerBtn.left
+                    anchors.rightMargin: Style.space(6)
+                    spacing: Style.space(2)
+
+                    Text {
+                      width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                      font.family: win.fontFamily; font.pixelSize: Style.font.title + Style.space(2); font.bold: true
+                      color: clockArea.containsMouse ? win.accentSolid : win.fg
+                      text: win.headerTimeText
+                    }
+                    Text {
+                      width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                      font.family: win.fontFamily; font.pixelSize: Style.font.caption
+                      color: win.dim
+                      text: win.headerDateText
+                    }
+                  }
+
+                  MouseArea {
+                    id: clockArea
+                    anchors.fill: clockTextCol
+                    hoverEnabled: true
+                    cursorShape: win.host && win.host.hasWidget("omarchy.clock") ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: if (win.host && win.host.hasWidget("omarchy.clock")) win.host.summonBarWidget("omarchy.clock", win.screenName)
+                  }
+
+                  Button {
+                    id: powerBtn
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    foreground: win.host && win.host.powerProfile === "performance" ? win.accentSolid : win.fg
+                    accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.caption
+                    bordered: true; selected: !!win.host && win.host.powerProfile === "performance"
+                    horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                    text: win.powerPillText
+                    tooltipText: win.strings.t("power.cycle")
+                    onClicked: win.host.cyclePowerProfile()
+                  }
+                }
+
+                // 4 Instant Action Chips (REC, Dictar, Shot, Game)
+                Row {
+                  width: parent.width
+                  spacing: Style.space(6)
+                  readonly property real qW: Math.floor((width - spacing * 3) / 4)
+
+                  Button {
+                    width: parent.qW
+                    foreground: win.host && win.host.recordingActive ? win.hot : win.fg
+                    accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.caption
+                    bordered: true; selected: !!(win.host && win.host.recordingActive)
+                    horizontalPadding: Style.space(4); verticalPadding: Style.space(5)
+                    text: "● " + win.strings.t("rec")
+                    tooltipText: win.strings.t("flow.video")
+                    onClicked: win.host.startOrStopRecording()
+                  }
+                  Button {
+                    width: parent.qW
+                    foreground: win.host && win.host.voiceActive ? win.warm : win.fg
+                    accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.caption
+                    bordered: true; selected: !!(win.host && win.host.voiceActive)
+                    horizontalPadding: Style.space(4); verticalPadding: Style.space(5)
+                    text: "󰍬"
+                    tooltipText: win.strings.t("voice.toggle")
+                    onClicked: win.host.toggleVoiceDictation()
+                  }
+                  Button {
+                    width: parent.qW
+                    foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.caption
+                    bordered: true; horizontalPadding: Style.space(4); verticalPadding: Style.space(5)
+                    text: "󰄀"
+                    tooltipText: win.strings.t("action.shot")
+                    onClicked: win.host.runCapture("omarchy-capture-screenshot")
+                  }
+                  Button {
+                    width: parent.qW
+                    foreground: win.host && win.host.turboActive ? win.accentSolid : win.fg
+                    accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.caption
+                    bordered: true; selected: !!(win.host && win.host.turboActive)
+                    horizontalPadding: Style.space(4); verticalPadding: Style.space(5)
+                    text: "󰊗"
+                    tooltipText: win.strings.t("ctrl.game")
+                    onClicked: win.host.toggleTurboMode()
+                  }
+                }
+              }
+            }
+
+            // 2B. Persistent Media Studio + Inline PipeWire Output Sink Picker
+            BorderSurface {
+              width: parent.width
+              implicitHeight: leftMediaCol.implicitHeight + Style.space(22)
+              height: implicitHeight
+              radius: Style.cornerRadius
+              color: Style.normalFillFor(win.fg, win.accent)
+              borderSpec: Border.flat(win.track, Math.max(1, Style.spacing.hairline))
+
+              Column {
+                id: leftMediaCol
+                anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Style.space(11)
+                spacing: Style.space(8)
+
+                Item {
+                  width: parent.width; implicitHeight: msHdr.implicitHeight; height: implicitHeight
+                  Text {
+                    id: msHdr; anchors.left: parent.left; textFormat: Text.PlainText
+                    font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+                    color: win.dim; text: win.strings.t("media.studio")
+                  }
+                  Text {
+                    anchors.right: parent.right; textFormat: Text.PlainText
+                    font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+                    color: win.isPlaying ? win.accentSolid : win.dim
+                    text: win.isPlaying ? "● PLAY" : (win.trackTitle !== "" ? "❚❚ PAUSE" : "IDLE")
+                  }
+                }
+
+                // Active track content
+                Column {
+                  visible: !!win.activePlayer && win.trackTitle !== ""
+                  width: parent.width
+                  spacing: Style.space(8)
+
+                  Row {
+                    width: parent.width
+                    spacing: Style.space(10)
+
+                    Rectangle {
+                      visible: win.hasValidArt
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: Style.space(48); height: Style.space(48); radius: Style.cornerRadius
+                      color: win.track; border.width: Math.max(1, Style.spacing.hairline); border.color: win.track; clip: true
+                      Image { anchors.fill: parent; source: win.hasValidArt ? win.trackArt : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: true }
+                    }
+
+                    Column {
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: win.hasValidArt ? (parent.width - Style.space(58)) : parent.width
+                      spacing: Style.space(3)
+                      Text {
+                        width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                        font.family: win.fontFamily; font.pixelSize: Style.font.bodySmall; font.bold: true; color: win.fg
+                        text: win.trackTitle
+                      }
+                      Text {
+                        visible: win.trackArtist !== ""
+                        width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                        font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim
+                        text: win.trackArtist
+                      }
+                      SpectrumBars {
+                        width: parent.width
+                        active: win.isPlaying && win.expanded
+                        progress: win.trackProgress
+                        fillColor: win.accentSolid
+                        dimColor: win.track
+                      }
+                    }
+                  }
+
+                  // Seek bar
+                  Item {
+                    visible: win.trackLength > 0
+                    width: parent.width; height: Style.space(10)
+                    Rectangle {
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: parent.width; height: Math.max(3, Style.space(4)); radius: Style.cornerRadius; color: win.track
+                      Rectangle { width: parent.width * win.trackProgress; height: parent.height; radius: Style.cornerRadius; color: win.accentSolid }
+                    }
+                    MouseArea {
+                      anchors.fill: parent
+                      cursorShape: win.activePlayer && win.activePlayer.canSeek ? Qt.PointingHandCursor : Qt.ArrowCursor
+                      onClicked: function(m) {
+                        if (!win.activePlayer || !win.activePlayer.canSeek || win.trackLength <= 0) return
+                        var ratio = Math.max(0, Math.min(1, m.x / Math.max(1, width)))
+                        win.activePlayer.position = ratio * win.trackLength
+                        win.trackPos = ratio * win.trackLength
+                      }
+                    }
+                  }
+
+                  // Timestamps + Transport buttons
+                  Item {
+                    width: parent.width
+                    implicitHeight: Math.max(tTimeTxt.implicitHeight, trRow.implicitHeight)
+                    height: implicitHeight
+                    Text {
+                      id: tTimeTxt
+                      anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+                      textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim
+                      text: win.trackLength > 0 ? (win.formatDuration(win.trackPos) + " / " + win.formatDuration(win.trackLength)) : ""
+                    }
+                    Row {
+                      id: trRow
+                      anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                      spacing: Style.space(5)
+                      Button {
+                        foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.bodySmall
+                        bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                        text: "󰒮"
+                        onClicked: if (win.activePlayer && win.activePlayer.canGoPrevious) win.activePlayer.previous()
+                      }
+                      Button {
+                        foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.bodySmall
+                        bordered: true; selected: win.isPlaying; horizontalPadding: Style.space(10); verticalPadding: Style.space(4)
+                        text: win.isPlaying ? "󰏤" : "󰐊"
+                        onClicked: if (win.activePlayer && win.activePlayer.canTogglePlaying) win.activePlayer.togglePlaying()
+                      }
+                      Button {
+                        foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.bodySmall
+                        bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                        text: "󰒭"
+                        onClicked: if (win.activePlayer && win.activePlayer.canGoNext) win.activePlayer.next()
+                      }
+                    }
+                  }
+                }
+
+                Text {
+                  visible: !win.activePlayer || win.trackTitle === ""
+                  width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                  font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim
+                  text: win.strings.t("media.idle")
+                }
+
+                // Inline PipeWire Audio Output Sink Selector (expands clean sink list!)
+                Rectangle {
+                  width: parent.width
+                  height: Style.space(28)
+                  radius: Style.cornerRadius
+                  color: sinkBtnMouse.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.06)
+                  border.width: Math.max(1, Style.spacing.hairline)
+                  border.color: win.sinkPickerOpen ? win.accentSolid : win.track
+
+                  Item {
+                    anchors.fill: parent; anchors.leftMargin: Style.space(9); anchors.rightMargin: Style.space(9)
+                    Text {
+                      anchors.left: parent.left; anchors.right: sinkChev.left; anchors.rightMargin: Style.space(6)
+                      anchors.verticalCenter: parent.verticalCenter
+                      elide: Text.ElideRight; textFormat: Text.PlainText
+                      font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.fg
+                      text: "󰓃 " + (win.host ? win.host.sinkLabel : "")
+                    }
+                    Text {
+                      id: sinkChev
+                      anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                      textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim
+                      text: win.sinkPickerOpen ? "▴" : "▾"
+                    }
+                  }
+                  MouseArea {
+                    id: sinkBtnMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                      if (win.host && win.host.candidateSinks.length > 1) win.sinkPickerOpen = !win.sinkPickerOpen
+                      else if (win.host) win.host.summonBarWidget("omarchy.audio", win.screenName)
+                    }
+                  }
+                }
+
+                // Inline expandable sink list
+                Column {
+                  visible: win.sinkPickerOpen && !!win.host && win.host.candidateSinks.length > 1
+                  width: parent.width
+                  spacing: Style.space(4)
+
+                  Repeater {
+                    model: win.host ? win.host.candidateSinks : []
+                    Rectangle {
+                      required property var modelData
+                      readonly property bool isDef: !!(win.host && win.host.defaultSink && modelData.id === win.host.defaultSink.id)
+                      width: parent.width; height: Style.space(26); radius: Style.cornerRadius
+                      color: isDef ? Style.selectedFillFor(win.fg, win.accent) : (skItemMouse.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : "transparent")
+                      border.width: Math.max(1, Style.spacing.hairline)
+                      border.color: isDef ? win.accentSolid : win.track
+
+                      Text {
+                        anchors.left: parent.left; anchors.right: parent.right
+                        anchors.leftMargin: Style.space(8); anchors.rightMargin: Style.space(8)
+                        anchors.verticalCenter: parent.verticalCenter
+                        elide: Text.ElideRight; textFormat: Text.PlainText
+                        font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: isDef
+                        color: win.fg
+                        text: (isDef ? "● " : "○ ") + win.host._cleanSinkName(modelData.description || modelData.nickname || modelData.name)
+                      }
+                      MouseArea {
+                        id: skItemMouse
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                          win.host.selectAudioSink(modelData)
+                          win.sinkPickerOpen = false
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+            // 2C. Persistent Audio Volume + Mic Mute Strip + Night Warmth Slider
+            BorderSurface {
+              width: parent.width
+              implicitHeight: slidersCol.implicitHeight + Style.space(22)
+              height: implicitHeight
+              radius: Style.cornerRadius
+              color: Style.normalFillFor(win.fg, win.accent)
+              borderSpec: Border.flat(win.track, Math.max(1, Style.spacing.hairline))
+
+              Column {
+                id: slidersCol
+                anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Style.space(11)
+                spacing: Style.space(10)
+
+                // Volume Slider
+                Column {
+                  width: parent.width
+                  spacing: Style.space(4)
+                  Item {
+                    width: parent.width; implicitHeight: vl.implicitHeight; height: implicitHeight
+                    Text {
+                      id: vl; anchors.left: parent.left; textFormat: Text.PlainText
+                      font.family: win.fontFamily; font.pixelSize: Style.font.caption
+                      color: win.host && win.host.volumeMuted ? win.hot : win.fg
+                      text: (win.host && win.host.volumeMuted ? "󰖁 " : "󰕾 ") + win.strings.t("volume")
+                      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.host.toggleMute() }
+                    }
+                    Text {
+                      anchors.right: parent.right; textFormat: Text.PlainText
+                      font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+                      color: win.host && win.host.volumeMuted ? win.hot : win.fg
+                      text: win.host && win.host.volumeMuted ? win.strings.t("muted") : win.strings.t("percent").arg(Commons.I18n.formatNumber(win.host ? win.host.volumePct : 0, 0))
+                    }
+                  }
+                  Item {
+                    width: parent.width; height: Style.space(16)
+                    Rectangle {
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: parent.width; height: Math.max(6, Style.space(6)); radius: Style.cornerRadius; color: win.track
+                      Rectangle {
+                        width: parent.width * (win.host && !win.host.volumeMuted ? Math.min(1, win.host.volumePct / 100) : 0)
+                        height: parent.height; radius: Style.cornerRadius
+                        color: win.host && win.host.volumeMuted ? win.hot : win.accentSolid
+                      }
+                    }
+                    MouseArea {
+                      anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                      function apply(mx) { win.host.setVolume(Math.round(100 * Math.max(0, Math.min(1, mx / Math.max(1, width))))) }
+                      onPressed: function(m) { apply(m.x) }
+                      onPositionChanged: function(m) { if (pressed) apply(m.x) }
+                    }
+                  }
+                }
+
+                // Dedicated PipeWire Mic Mute Strip
+                Rectangle {
+                  width: parent.width
+                  height: Style.space(30)
+                  radius: Style.cornerRadius
+                  color: win.host && win.host.micMuted
+                    ? Qt.rgba(win.hot.r, win.hot.g, win.hot.b, 0.14)
+                    : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.05)
+                  border.width: Math.max(1, Style.spacing.hairline)
+                  border.color: win.host && win.host.micMuted ? win.hot : win.track
+
+                  Item {
+                    anchors.fill: parent; anchors.leftMargin: Style.space(9); anchors.rightMargin: Style.space(6)
+                    Text {
+                      anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+                      textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: !!(win.host && win.host.micMuted)
+                      color: win.host && win.host.micMuted ? win.hot : win.fg
+                      text: win.host && win.host.micMuted ? ("󰍭 " + win.strings.t("mic.muted")) : ("󰍬 " + win.strings.t("mic.live"))
+                    }
+                    Button {
+                      anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                      foreground: win.host && win.host.micMuted ? win.hot : win.fg
+                      accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.caption - 1
+                      bordered: true; selected: !!(win.host && !win.host.micMuted)
+                      horizontalPadding: Style.space(7); verticalPadding: Style.space(2)
+                      text: win.host && win.host.micMuted ? win.strings.t("mic.unmute") : win.strings.t("mic.mute")
+                      onClicked: win.host.toggleMicMute()
+                    }
+                  }
+                }
+
+                // Night Warmth Slider (6500K -> 2800K)
+                Column {
+                  id: wCol
+                  width: parent.width
+                  spacing: Style.space(4)
+                  readonly property real frac: win.host ? Math.max(0, Math.min(1, (6500 - win.host.nightTempK) / 3700)) : 0
+                  Item {
+                    width: parent.width; implicitHeight: nl.implicitHeight; height: implicitHeight
+                    Text {
+                      id: nl; anchors.left: parent.left; textFormat: Text.PlainText
+                      font.family: win.fontFamily; font.pixelSize: Style.font.caption
+                      color: win.host && win.host.nightLightActive ? win.accentSolid : win.fg
+                      text: "󰔎 " + win.strings.t("warmth")
+                      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.host.toggleNightLight() }
+                    }
+                    Text {
+                      anchors.right: parent.right; textFormat: Text.PlainText
+                      font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: win.fg
+                      text: Commons.I18n.formatNumber(win.host ? win.host.nightTempK : 6500, 0) + "K"
+                    }
+                  }
+                  Item {
+                    width: parent.width; height: Style.space(16)
+                    Rectangle {
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: parent.width; height: Math.max(6, Style.space(6)); radius: Style.cornerRadius; color: win.track
+                      Rectangle { width: parent.width * wCol.frac; height: parent.height; radius: Style.cornerRadius; color: win.accentSolid }
+                    }
+                    MouseArea {
+                      anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                      function apply(mx) { win.host.setNightWarmthPct(Math.round(100 * Math.max(0, Math.min(1, mx / Math.max(1, width))))) }
+                      onPressed: function(m) { apply(m.x) }
+                      onPositionChanged: function(m) { if (pressed) apply(m.x) }
+                    }
+                  }
+                }
+              }
+            }
           }
-          Button {
-            foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.bodySmall
-            bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
-            text: "󰄀"
-            tooltipText: win.strings.t("action.shot")
-            onClicked: win.host.runCapture("omarchy-capture-screenshot")
+        }
+
+        // Hairline divider between Context Column and Right Active Stage
+        Rectangle {
+          id: ctxSep
+          anchors.left: ctxFlick.right
+          anchors.leftMargin: Style.space(12)
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
+          width: Math.max(1, Style.spacing.hairline)
+          color: win.track
+        }
+
+        // 3. Right Dynamic Active Stage (5 views inside DeckTabs.qml)
+        Item {
+          id: stageWrap
+          anchors.left: ctxSep.right
+          anchors.leftMargin: Style.space(14)
+          anchors.right: parent.right
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
+
+          Item {
+            id: stageHdr
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            implicitHeight: Math.max(stTitle.implicitHeight, stMeta.implicitHeight) + Style.space(6)
+            height: implicitHeight
+
+            Text {
+              id: stTitle
+              anchors.left: parent.left; anchors.top: parent.top
+              textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+              color: win.accentSolid
+              text: "OXIDE // " + win.strings.t("tab." + (win.host ? win.host.activeTab : "deck"))
+            }
+            Text {
+              id: stMeta
+              anchors.right: parent.right; anchors.top: parent.top
+              textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption
+              color: win.dim
+              elide: Text.ElideRight
+              width: Math.min(implicitWidth, Math.max(Style.space(80), parent.width - stTitle.implicitWidth - Style.space(14)))
+              text: win.activeTitle !== "" ? win.activeTitle : (win.host && win.host.barStyle === "rail" ? win.strings.t("bar.styleRail") : win.strings.t("bar.styleMonolith"))
+            }
+            Rectangle {
+              anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+              height: Math.max(1, Style.spacing.hairline); color: win.track
+            }
           }
-          Button {
-            foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.bodySmall
-            bordered: true; horizontalPadding: Style.space(12); verticalPadding: Style.space(6)
-            text: "󰣇 " + win.strings.t("action.menu")
-            onClicked: win.host.openOmarchyMenu()
-          }
-          Button {
-            foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.bodySmall
-            bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
-            text: "×"
-            tooltipText: win.strings.t("close")
-            onClicked: win.host.collapseAll()
+
+          Flickable {
+            id: bodyFlick
+            anchors.top: stageHdr.bottom
+            anchors.topMargin: Style.space(10)
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            contentWidth: width
+            contentHeight: deckTabs.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            WheelScroll { flickable: bodyFlick }
+
+            DeckTabs {
+              id: deckTabs
+              width: bodyFlick.width
+              win: win
+              host: win.host
+              strings: win.strings
+            }
           }
         }
       }
 
+      // ---------- PERSISTENT BOTTOM HARDWARE & ECOSYSTEM DOCK (Cyber-Oxide C) ----------
       PanelSeparator {
-        id: hdrSep
-        anchors.top: expandedHeader.bottom
-        anchors.topMargin: Style.spacing.md
+        id: hwDockSep
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.bottom: hwDockRow.top
+        anchors.bottomMargin: Style.space(10)
         foreground: win.fg
       }
 
-      // Scrollable 4-View Command Deck
-      Flickable {
-        id: bodyFlick
-        anchors.top: hdrSep.bottom
-        anchors.topMargin: Style.spacing.md
+      Row {
+        id: hwDockRow
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: kbdFooter.top
-        anchors.bottomMargin: Style.spacing.sm
-        contentWidth: width
-        contentHeight: deckTabs.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
+        anchors.bottomMargin: Style.space(8)
+        height: Style.space(34)
+        spacing: Style.space(8)
+        readonly property real chipW: Math.floor((width - spacing * 4) / 5)
 
-        WheelScroll { flickable: bodyFlick }
+        // 1. Mouse
+        Rectangle {
+          width: parent.chipW; height: parent.height; radius: Style.cornerRadius
+          color: dM1.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : Style.normalFillFor(win.fg, win.accent)
+          border.width: Math.max(1, Style.spacing.hairline)
+          border.color: win.host && win.host.activeTab === "hw" ? win.accentSolid : win.track
+          Item {
+            anchors.fill: parent; anchors.leftMargin: Style.space(9); anchors.rightMargin: Style.space(9)
+            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim; text: "󰍽 MOUSE" }
+            Text {
+              anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+              color: win.host && win.host._mousePct >= 0 && win.host._mousePct <= 15 ? win.hot : win.fg
+              text: win.host && win.host._mousePct >= 0 ? ((win.host._mouseCharging ? "⚡" : "") + Commons.I18n.formatNumber(win.host._mousePct, 0) + "%") : "--"
+            }
+          }
+          MouseArea { id: dM1; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.host.activeTab = "hw" }
+        }
 
-        DeckTabs {
-          id: deckTabs
-          width: bodyFlick.width
-          win: win
-          host: win.host
-          strings: win.strings
+        // 2. Akko RGB
+        Rectangle {
+          width: parent.chipW; height: parent.height; radius: Style.cornerRadius
+          color: dM2.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : Style.normalFillFor(win.fg, win.accent)
+          border.width: Math.max(1, Style.spacing.hairline)
+          border.color: win.host && win.host.activeTab === "hw" ? win.accentSolid : win.track
+          Item {
+            anchors.fill: parent; anchors.leftMargin: Style.space(9); anchors.rightMargin: Style.space(9)
+            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim; text: "󰌌 RGB" }
+            Text {
+              anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+              color: win.host && win.host._kbOn ? win.accentSolid : win.dim
+              text: win.host ? (win.host._kbOn ? (win.host._kbThemeSync ? win.strings.t("live.theme") : (win.host._kbMode || "ON")) : win.strings.t("live.off")) : "--"
+            }
+          }
+          MouseArea { id: dM2; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.host.activeTab = "hw" }
+        }
+
+        // 3. Mini LCD
+        Rectangle {
+          width: parent.chipW; height: parent.height; radius: Style.cornerRadius
+          color: dM3.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : Style.normalFillFor(win.fg, win.accent)
+          border.width: Math.max(1, Style.spacing.hairline)
+          border.color: win.host && win.host.activeTab === "hw" ? win.accentSolid : win.track
+          Item {
+            anchors.fill: parent; anchors.leftMargin: Style.space(9); anchors.rightMargin: Style.space(9)
+            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim; text: "󰋩 LCD" }
+            Text {
+              anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: win.fg
+              text: win.host ? win.host.miniFaceLabel : "--"
+            }
+          }
+          MouseArea { id: dM3; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.host.activeTab = "hw" }
+        }
+
+        // 4. Display
+        Rectangle {
+          width: parent.chipW; height: parent.height; radius: Style.cornerRadius
+          color: dM4.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : Style.normalFillFor(win.fg, win.accent)
+          border.width: Math.max(1, Style.spacing.hairline)
+          border.color: win.host && win.host.activeTab === "hw" ? win.accentSolid : win.track
+          Item {
+            anchors.fill: parent; anchors.leftMargin: Style.space(9); anchors.rightMargin: Style.space(9)
+            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim; text: "󰍹 MON" }
+            Text {
+              anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: win.fg
+              text: Commons.I18n.formatNumber((Quickshell.screens || []).length, 0) + " DISP"
+            }
+          }
+          MouseArea { id: dM4; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.host.activeTab = "hw" }
+        }
+
+        // 5. Claude Quota (click opens Claudito!)
+        Rectangle {
+          width: parent.chipW; height: parent.height; radius: Style.cornerRadius
+          color: dM5.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : Style.normalFillFor(win.fg, win.accent)
+          border.width: Math.max(1, Style.spacing.hairline)
+          border.color: win.track
+          Item {
+            anchors.fill: parent; anchors.leftMargin: Style.space(9); anchors.rightMargin: Style.space(9)
+            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim; text: "󰚩 CLAUDE" }
+            Text {
+              anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+              color: win.host && win.host._clauditoFivePct >= 80 ? win.hot : win.accentSolid
+              text: win.host && win.host._clauditoFivePct >= 0 ? ("5h " + Commons.I18n.formatNumber(win.host._clauditoFivePct, 0) + "%") : win.strings.t("live.idle")
+            }
+          }
+          MouseArea {
+            id: dM5; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+            onClicked: if (win.host && win.host.hasWidget("corico.claudito")) win.host.summonBarWidget("corico.claudito", win.screenName)
+          }
         }
       }
 
@@ -1088,7 +1912,6 @@ PanelWindow {
   }
 
   // ==================== FLOATING OMARCHY TOOLTIP PILL ====================
-  // Tracks hovered target horizontally (compact OR expanded!) and auto-sizes for multi-line tips.
   BorderSurface {
     id: tipPill
     z: 50
@@ -1100,8 +1923,7 @@ PanelWindow {
       if (!targetObj || !win.contentItem || typeof targetObj.mapToItem !== "function")
         return Qt.point(islandCluster.x + islandCluster.width / 2, islandCluster.y + islandCluster.height)
       try {
-        var p = targetObj.mapToItem(win.contentItem, targetObj.width / 2, win.edge !== "bottom" ? targetObj.height : 0)
-        return p
+        return targetObj.mapToItem(win.contentItem, targetObj.width / 2, win.edge !== "bottom" ? targetObj.height : 0)
       } catch (e) {
         return Qt.point(islandCluster.x + islandCluster.width / 2, islandCluster.y + islandCluster.height)
       }

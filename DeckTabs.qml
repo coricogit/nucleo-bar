@@ -4,16 +4,17 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Modular 4-view Command Deck inside the expanded Monolith Dynamic Island:
-// 1. DECK    — Workspaces + layout + pop window, Media Studio w/ spectrum + sink
-//              switcher, dual Volume/Warmth sliders + quick toggles, live 4-cell
-//              CPU/GPU/RAM/NET telemetry ribbon (-> Núcleo).
-// 2. PLUGINS — Rich 2-column plugin cards with 1-click ●/○ capsule pinning +
-//              balanced Omarchy Bar Widgets split shelf.
-// 3. FLOW    — Built-in Focus Timer (detaches to Satellite Pill!), 4 Omarchy
-//              quick captures (Region/OCR/Video/QR), and live Notifications feed.
-// 4. CMD     — Integrated Command Palette to search & run any plugin, widget,
-//              workspace, toggle, timer, or capture right from the island.
+// Núcleo Bar v5.0 — Right-Stage 5-View Command Deck inside MONOLITH // OXIDE:
+// 1. DECK    — Workspaces + One-Click Modes + 8-Control Matrix + Live Telemetry
+//              with Sparklines + Claudito & Superwhisper status bar.
+// 2. PLUGINS — Rich 2-column plugin cards with 1-click ●/○ bar pinning +
+//              Omarchy Bar Widgets shelf.
+// 3. FLOW    — Unified Focus Timer (25m/50m/5m), Quick Captures + Color Picker
+//              (hyprpicker), Recent Clipboard Peek (last 3), Notifications feed.
+// 4. HW      — Direct Hardware Deck: Mouse DPI/battery, Akko RGB modes/intensity,
+//              Mini Screen live faces, Monitors & Display scenes.
+// 5. CMD     — Universal Command Palette across modes, plugins, hardware, audio,
+//              captures, workspaces 1-10, and bar style switch.
 Item {
   id: deck
 
@@ -29,6 +30,7 @@ Item {
   readonly property color dim: win.dim
   readonly property color track: win.track
   readonly property color hot: win.hot
+  readonly property color warm: win.warm
   readonly property string fontFamily: win.fontFamily
 
   function focusCommandInput() {
@@ -55,6 +57,21 @@ Item {
   readonly property var allCommands: {
     var out = []
     if (!host) return out
+
+    // One-Click Modes
+    out.push({ label: "󰔟 " + strings.t("mode.deep"), sub: "deep work pomodoro dnd", cat: strings.t("cmd.catMode"), kind: "mode", arg: "deep" })
+    out.push({ label: "󰊗 " + strings.t("mode.gaming"), sub: "gaming turbo performance", cat: strings.t("cmd.catMode"), kind: "mode", arg: "gaming" })
+    out.push({ label: "󰍬 " + strings.t("mode.call"), sub: "call voice mic superwhisper", cat: strings.t("cmd.catMode"), kind: "mode", arg: "call" })
+    out.push({ label: "󰔎 " + strings.t("mode.chill"), sub: "chill night warm 3600k", cat: strings.t("cmd.catMode"), kind: "mode", arg: "chill" })
+
+    // Bar style & core audio/voice actions
+    out.push({ label: "󰕰 " + (host.barStyle === "rail" ? strings.t("bar.switchToMonolith") : strings.t("bar.switchToRail")), sub: "bar style rail monolith", cat: strings.t("cmd.catSystem"), kind: "action", arg: "barStyle" })
+    out.push({ label: "󰍭 " + strings.t("mic.toggle"), sub: "mic mute pipewire", cat: strings.t("cmd.catToggle"), kind: "action", arg: "micMute" })
+    out.push({ label: "󰍬 " + strings.t("voice.toggle"), sub: "superwhisper dictate", cat: strings.t("cmd.catFlow"), kind: "action", arg: "voice" })
+    out.push({ label: "󰈊 " + strings.t("flow.colorPicker"), sub: "hyprpicker color", cat: strings.t("cmd.catCapture"), kind: "action", arg: "colorPicker" })
+    out.push({ label: "󰾰 " + strings.t("tab.hw"), sub: "hardware mouse rgb lcd monitor", cat: strings.t("cmd.catSystem"), kind: "tab", arg: "hw" })
+    out.push({ label: "󱐋 " + strings.t("power.cycle"), sub: "power profile performance balanced", cat: strings.t("cmd.catToggle"), kind: "action", arg: "powerCycle" })
+
     var plugins = host.allUserPlugins || []
     for (var i = 0; i < plugins.length; i++) {
       var p = plugins[i]
@@ -82,6 +99,7 @@ Item {
     out.push({ label: "󰂛 " + strings.t("ctrl.dnd"), sub: "DND", cat: strings.t("cmd.catToggle"), kind: "action", arg: "dnd" })
     out.push({ label: " " + strings.t("ctrl.awake"), sub: "Stay Awake", cat: strings.t("cmd.catToggle"), kind: "action", arg: "awake" })
     out.push({ label: "󰔎 " + strings.t("ctrl.night"), sub: "Night Light", cat: strings.t("cmd.catToggle"), kind: "action", arg: "night" })
+    out.push({ label: "󰊗 " + strings.t("ctrl.game"), sub: "Game Turbo", cat: strings.t("cmd.catToggle"), kind: "action", arg: "game" })
     out.push({ label: "󰅌 " + strings.t("ctrl.clipboard"), sub: "Clipboard", cat: strings.t("cmd.catSystem"), kind: "action", arg: "clipboard" })
     out.push({ label: "󰌾 " + strings.t("ctrl.lock"), sub: "Lock", cat: strings.t("cmd.catSystem"), kind: "action", arg: "lock" })
     out.push({ label: "󰻂 " + strings.t("flow.video"), sub: "Screen Recording", cat: strings.t("cmd.catCapture"), kind: "action", arg: "rec" })
@@ -121,7 +139,7 @@ Item {
   readonly property var filteredCommands: {
     var q = String(cmdInput.text || "").trim().toLowerCase()
     var list = allCommands
-    if (!q) return list.slice(0, 8)
+    if (!q) return list.slice(0, 9)
     var out = []
     for (var i = 0; i < list.length && out.length < 10; i++) {
       var hay = (list[i].label + " " + list[i].sub + " " + list[i].cat).toLowerCase()
@@ -132,7 +150,11 @@ Item {
 
   function runCommandEntry(entry) {
     if (!entry || !host) return
-    if (entry.kind === "plugin" || entry.kind === "widget") {
+    if (entry.kind === "mode") {
+      host.applyMode(entry.arg)
+    } else if (entry.kind === "tab") {
+      host.activeTab = entry.arg
+    } else if (entry.kind === "plugin" || entry.kind === "widget") {
       host.summonBarWidget(entry.arg, win.screenName)
     } else if (entry.kind === "ws") {
       win.focusWorkspaceSlot(Number(entry.arg))
@@ -140,9 +162,15 @@ Item {
     } else if (entry.kind === "pin") {
       host.togglePluginPin(entry.arg)
     } else if (entry.kind === "action") {
-      if (entry.arg === "dnd") host.toggleDnd()
+      if (entry.arg === "barStyle") host.toggleBarStyle()
+      else if (entry.arg === "micMute") host.toggleMicMute()
+      else if (entry.arg === "voice") host.toggleVoiceDictation()
+      else if (entry.arg === "colorPicker") host.runColorPicker()
+      else if (entry.arg === "powerCycle") host.cyclePowerProfile()
+      else if (entry.arg === "dnd") host.toggleDnd()
       else if (entry.arg === "awake") host.toggleStayAwake()
       else if (entry.arg === "night") host.toggleNightLight()
+      else if (entry.arg === "game") host.toggleTurboMode()
       else if (entry.arg === "clipboard") host.openClipboard()
       else if (entry.arg === "lock") host.lockSession()
       else if (entry.arg === "rec") host.startOrStopRecording()
@@ -164,48 +192,13 @@ Item {
   Column {
     id: deckCol
     width: parent.width
-    spacing: Style.space(14)
+    spacing: Style.space(11)
 
-    // ==================== 4 MODE TABS (DECK · PLUGINS · FLOW · CMD) ====================
-    Row {
-      width: parent.width
-      spacing: Style.spacing.sm
-      readonly property real tabW: Math.floor((width - spacing * 3) / 4)
-
-      Repeater {
-        model: [
-          { id: "deck",    glyph: "◈", label: deck.strings.t("tab.deck"),    badge: "" },
-          { id: "plugins", glyph: "⬡", label: deck.strings.t("tab.plugins"), badge: deck.host ? Commons.I18n.formatNumber(deck.host.compactUserPlugins.length, 0) : "" },
-          { id: "flow",    glyph: "◎", label: deck.strings.t("tab.flow"),    badge: deck.host && deck.host.recentNotifications.length > 0 ? Commons.I18n.formatNumber(deck.host.recentNotifications.length, 0) : "" },
-          { id: "cmd",     glyph: "⌘", label: deck.strings.t("tab.cmd"),     badge: "" }
-        ]
-
-        Button {
-          required property var modelData
-          width: parent.tabW
-          foreground: deck.fg
-          accent: deck.accent
-          fontFamily: deck.fontFamily
-          fontSize: Style.font.bodySmall
-          bordered: true
-          selected: deck.activeTab === modelData.id
-          horizontalPadding: Style.space(8)
-          verticalPadding: Style.space(7)
-          text: modelData.glyph + " " + modelData.label + (modelData.badge !== "" ? " " + modelData.badge : "")
-          onClicked: {
-            deck.host.activeTab = modelData.id
-            if (modelData.id === "cmd") Qt.callLater(deck.focusCommandInput)
-            else Qt.callLater(deck.win.focusDismiss)
-          }
-        }
-      }
-    }
-
-    // ==================== TAB 1: DECK ====================
+    // ==================== TAB 1: DECK (MODES · WORKSPACES · MATRIX · SPARKLINES · AI/VOICE) ====================
     Column {
       visible: deck.activeTab === "deck"
       width: parent.width
-      spacing: Style.space(14)
+      spacing: Style.space(11)
 
       // 1A. Workspaces + Layout Toggle + Pop Window
       Item {
@@ -218,16 +211,16 @@ Item {
           anchors.left: parent.left
           anchors.right: wsRightRow.left
           anchors.rightMargin: Style.spacing.sm
-          spacing: Style.spacing.sm
+          spacing: Style.space(6)
 
           Repeater {
             model: deck.win.workspaces
             Button {
               id: expWs
               required property var modelData
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
               bordered: true; selected: expWs.modelData.active
-              horizontalPadding: Style.space(13); verticalPadding: Style.space(6)
+              horizontalPadding: Style.space(11); verticalPadding: Style.space(5)
               text: expWs.modelData.label
               onClicked: {
                 deck.win.focusWorkspace(expWs.modelData.id)
@@ -237,8 +230,8 @@ Item {
           }
 
           Button {
-            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-            bordered: true; horizontalPadding: Style.space(12); verticalPadding: Style.space(6)
+            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+            bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(5)
             text: "+"
             tooltipText: deck.strings.t("newWorkspace")
             onClicked: { deck.win.focusEmptyWorkspace(); deck.host.collapseAll() }
@@ -249,18 +242,18 @@ Item {
           id: wsRightRow
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.spacing.sm
+          spacing: Style.space(6)
 
           Button {
-            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-            bordered: true; horizontalPadding: Style.space(12); verticalPadding: Style.space(6)
+            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+            bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(5)
             text: deck.win.modeGlyph(deck.win.activeMode) + " " + deck.win.modeLabel(deck.win.activeMode)
             tooltipText: deck.strings.t("cycleLayout")
             onClicked: deck.win.cycleWorkspaceMode()
           }
           Button {
-            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-            bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
+            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+            bordered: true; horizontalPadding: Style.space(9); verticalPadding: Style.space(5)
             text: "󰐃"
             tooltipText: deck.strings.t("popWindow")
             onClicked: deck.host.popActiveWindow()
@@ -268,209 +261,90 @@ Item {
         }
       }
 
-      // 1B. Live Media Studio Card (Art + Live Spectrum + Sink Switcher + Seek)
-      BorderSurface {
-        visible: !!deck.win.activePlayer && deck.win.trackTitle !== ""
+      // 1B. One-Click Modes Orchestrator (4 Mode Cards)
+      Column {
         width: parent.width
-        implicitHeight: mediaWrap.implicitHeight + Style.space(24)
-        height: implicitHeight
-        radius: Style.cornerRadius
-        color: Style.normalFillFor(deck.fg, deck.accent)
-        borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
+        spacing: Style.space(6)
 
-        Column {
-          id: mediaWrap
-          anchors.left: parent.left
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          anchors.margins: Style.space(12)
-          spacing: Style.spacing.sm
+        Item {
+          width: parent.width; implicitHeight: mHdr.implicitHeight; height: implicitHeight
+          Text {
+            id: mHdr; anchors.left: parent.left; textFormat: Text.PlainText
+            font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.dim
+            text: deck.strings.t("mode.header")
+          }
+          Text {
+            anchors.right: parent.right; textFormat: Text.PlainText
+            font.family: deck.fontFamily; font.pixelSize: Style.font.caption
+            color: deck.host && deck.host.activeMode ? deck.accentSolid : deck.dim
+            text: deck.host && deck.host.activeMode ? deck.strings.t("mode." + deck.host.activeMode) : deck.strings.t("mode.standard")
+          }
+        }
 
-          Item {
-            width: parent.width
-            implicitHeight: Math.max(artBox.visible ? artBox.height : 0, Math.max(mediaInfo.implicitHeight, mediaCtrls.implicitHeight))
-            height: implicitHeight
+        Row {
+          width: parent.width
+          spacing: Style.space(7)
+          readonly property real modeW: Math.floor((width - spacing * 3) / 4)
+
+          Repeater {
+            model: [
+              { id: "deep",   glyph: "󰔟", name: deck.strings.t("mode.deep"),   sub: deck.strings.t("mode.deepSub") },
+              { id: "gaming", glyph: "󰊗", name: deck.strings.t("mode.gaming"), sub: deck.strings.t("mode.gamingSub") },
+              { id: "call",   glyph: "󰍬", name: deck.strings.t("mode.call"),   sub: deck.strings.t("mode.callSub") },
+              { id: "chill",  glyph: "󰔎", name: deck.strings.t("mode.chill"),  sub: deck.strings.t("mode.chillSub") }
+            ]
 
             Rectangle {
-              id: artBox
-              visible: deck.win.hasValidArt
-              anchors.left: parent.left
-              anchors.verticalCenter: parent.verticalCenter
-              width: Style.space(60)
-              height: Style.space(60)
+              id: modeCard
+              required property var modelData
+              readonly property bool isActive: !!deck.host && deck.host.activeMode === modelData.id
+              width: parent.modeW
+              implicitHeight: Style.space(52)
+              height: implicitHeight
               radius: Style.cornerRadius
-              color: deck.track
+              color: isActive
+                ? Style.selectedFillFor(deck.fg, deck.accent)
+                : (mcMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent))
               border.width: Math.max(1, Style.spacing.hairline)
-              border.color: Qt.rgba(deck.fg.r, deck.fg.g, deck.fg.b, 0.35)
-              clip: true
+              border.color: isActive ? deck.accentSolid : deck.track
 
-              Image {
-                anchors.fill: parent
-                source: artBox.visible ? deck.win.trackArt : ""
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                cache: true
-              }
-            }
-
-            Column {
-              id: mediaInfo
-              anchors.left: artBox.visible ? artBox.right : parent.left
-              anchors.leftMargin: artBox.visible ? Style.spacing.md : 0
-              anchors.right: mediaCtrls.left
-              anchors.rightMargin: Style.spacing.md
-              anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.space(4)
-
-              Text {
-                width: parent.width
-                textFormat: Text.PlainText
-                font.family: deck.fontFamily
-                font.pixelSize: Style.font.subtitle
-                font.bold: true
-                color: deck.fg
-                elide: Text.ElideRight
-                text: deck.win.trackTitle
-              }
-
-              Row {
-                width: parent.width
-                spacing: Style.spacing.sm
-
-                Text {
-                  visible: deck.win.trackArtist !== ""
-                  anchors.verticalCenter: parent.verticalCenter
-                  textFormat: Text.PlainText
-                  font.family: deck.fontFamily
-                  font.pixelSize: Style.font.bodySmall
-                  color: deck.dim
-                  elide: Text.ElideRight
-                  width: Math.min(implicitWidth, Math.max(0, parent.width - sinkPill.width - Style.spacing.sm))
-                  text: deck.win.trackArtist
-                }
-
-                Rectangle {
-                  id: sinkPill
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: sinkTxt.implicitWidth + Style.space(14)
-                  height: sinkTxt.implicitHeight + Style.space(6)
-                  radius: Style.cornerRadius
-                  color: sinkMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : deck.track
-                  border.width: Math.max(1, Style.spacing.hairline)
-                  border.color: Qt.rgba(deck.fg.r, deck.fg.g, deck.fg.b, 0.25)
-
-                  Text {
-                    id: sinkTxt
-                    anchors.centerIn: parent
-                    textFormat: Text.PlainText
-                    font.family: deck.fontFamily
-                    font.pixelSize: Style.font.caption
-                    color: deck.fg
-                    text: "󰓃 " + deck.host.sinkLabel
-                  }
-                  MouseArea {
-                    id: sinkMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: deck.host.cycleAudioSink()
-                  }
-                }
-              }
-
-              SpectrumBars {
-                width: parent.width
-                active: deck.win.isPlaying && deck.win.expanded
-                progress: deck.win.trackProgress
-                fillColor: deck.accentSolid
-                dimColor: deck.track
-              }
-            }
-
-            Row {
-              id: mediaCtrls
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.spacing.sm
-
-              Button {
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.subtitle
-                bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
-                text: "󰒮"
-                onClicked: if (deck.win.activePlayer && deck.win.activePlayer.canGoPrevious) deck.win.activePlayer.previous()
-              }
-              Button {
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.subtitle
-                bordered: true; selected: deck.win.isPlaying; horizontalPadding: Style.space(12); verticalPadding: Style.space(6)
-                text: deck.win.isPlaying ? "󰏤" : "󰐊"
-                onClicked: if (deck.win.activePlayer && deck.win.activePlayer.canTogglePlaying) deck.win.activePlayer.togglePlaying()
-              }
-              Button {
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.subtitle
-                bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
-                text: "󰒭"
-                onClicked: if (deck.win.activePlayer && deck.win.activePlayer.canGoNext) deck.win.activePlayer.next()
-              }
-            }
-          }
-
-          Row {
-            visible: deck.win.trackLength > 0
-            width: parent.width
-            spacing: Style.spacing.xs
-
-            Text {
-              anchors.verticalCenter: parent.verticalCenter
-              textFormat: Text.PlainText
-              font.family: deck.fontFamily
-              font.pixelSize: Style.font.caption
-              color: deck.dim
-              text: deck.win.formatDuration(deck.win.trackPos)
-            }
-            Item {
-              anchors.verticalCenter: parent.verticalCenter
-              width: Math.max(Style.space(40), parent.width - Style.space(78))
-              height: Style.space(12)
               Rectangle {
+                visible: modeCard.isActive
+                anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                width: Math.max(3, Style.space(3)); color: deck.accentSolid
+              }
+
+              Column {
+                anchors.left: parent.left; anchors.leftMargin: Style.space(9)
+                anchors.right: parent.right; anchors.rightMargin: Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width
-                height: Math.max(3, Style.space(4))
-                radius: Style.cornerRadius
-                color: deck.track
-                Rectangle {
-                  width: parent.width * deck.win.trackProgress
-                  height: parent.height
-                  radius: Style.cornerRadius
-                  color: deck.accentSolid
+                spacing: Style.space(2)
+                Text {
+                  width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                  font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg
+                  text: modeCard.modelData.glyph + " " + modeCard.modelData.name
+                }
+                Text {
+                  width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                  font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: deck.dim
+                  text: modeCard.modelData.sub
                 }
               }
+
               MouseArea {
-                anchors.fill: parent
-                cursorShape: deck.win.activePlayer && deck.win.activePlayer.canSeek ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: function(mouse) {
-                  if (!deck.win.activePlayer || !deck.win.activePlayer.canSeek || deck.win.trackLength <= 0) return
-                  var ratio = Math.max(0, Math.min(1, mouse.x / Math.max(1, width)))
-                  deck.win.activePlayer.position = ratio * deck.win.trackLength
-                  deck.win.trackPos = ratio * deck.win.trackLength
-                }
+                id: mcMouse
+                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                onClicked: deck.host.applyMode(modeCard.modelData.id)
               }
-            }
-            Text {
-              anchors.verticalCenter: parent.verticalCenter
-              textFormat: Text.PlainText
-              font.family: deck.fontFamily
-              font.pixelSize: Style.font.caption
-              color: deck.dim
-              text: deck.win.formatDuration(deck.win.trackLength)
             }
           }
         }
       }
 
-      // 1C. Control Matrix: Dual Sliders (Volume + Night Warmth) + 6 Tactical Toggles
+      // 1C. Tactical Control Matrix (8 Controls in 4x2 grid)
       BorderSurface {
         width: parent.width
-        implicitHeight: matrixCol.implicitHeight + Style.space(26)
+        implicitHeight: matrixCol.implicitHeight + Style.space(20)
         height: implicitHeight
         radius: Style.cornerRadius
         color: Style.normalFillFor(deck.fg, deck.accent)
@@ -478,276 +352,187 @@ Item {
 
         Column {
           id: matrixCol
-          anchors.left: parent.left
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          anchors.margins: Style.space(13)
-          spacing: Style.space(14)
+          anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+          anchors.margins: Style.space(10)
+          spacing: Style.space(8)
 
-          Row {
-            width: parent.width
-            spacing: Style.space(14)
-            readonly property real halfW: Math.floor((width - spacing * 2 - Math.max(1, Style.spacing.hairline)) / 2)
-
-            // Volume Slider
-            Column {
-              width: parent.halfW
-              spacing: Style.space(6)
-              Item {
-                width: parent.width
-                implicitHeight: vLbl.implicitHeight
-                height: implicitHeight
-                Text {
-                  id: vLbl
-                  anchors.left: parent.left
-                  textFormat: Text.PlainText
-                  font.family: deck.fontFamily
-                  font.pixelSize: Style.font.bodySmall
-                  color: deck.host.volumeMuted ? deck.hot : deck.fg
-                  text: (deck.host.volumeMuted ? "󰖁 " : "󰕾 ") + deck.strings.t("volume")
-                  MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deck.host.toggleMute() }
-                }
-                Text {
-                  anchors.right: parent.right
-                  textFormat: Text.PlainText
-                  font.family: deck.fontFamily
-                  font.pixelSize: Style.font.bodySmall
-                  font.bold: true
-                  color: deck.host.volumeMuted ? deck.hot : deck.fg
-                  text: deck.host.volumeMuted ? deck.strings.t("muted") : deck.strings.t("percent").arg(Commons.I18n.formatNumber(deck.host.volumePct, 0))
-                }
-              }
-              Item {
-                width: parent.width
-                implicitHeight: Style.space(20)
-                height: implicitHeight
-                Rectangle {
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: parent.width; height: Math.max(7, Style.space(7)); radius: Style.cornerRadius; color: deck.track
-                  Rectangle {
-                    width: parent.width * (deck.host.volumeMuted ? 0 : Math.min(1, deck.host.volumePct / 100))
-                    height: parent.height; radius: Style.cornerRadius
-                    color: deck.host.volumeMuted ? deck.hot : deck.accentSolid
-                    Behavior on width { NumberAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic } }
-                  }
-                }
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  function apply(mx) { deck.host.setVolume(Math.round(100 * Math.max(0, Math.min(1, mx / Math.max(1, width))))) }
-                  onPressed: function(m) { apply(m.x) }
-                  onPositionChanged: function(m) { if (pressed) apply(m.x) }
-                }
-              }
-            }
-
-            // Crisp hairline vertical divider separating Volume & Warmth
-            Rectangle {
-              anchors.verticalCenter: parent.verticalCenter
-              width: Math.max(1, Style.spacing.hairline)
-              height: Style.space(34)
-              color: deck.track
-            }
-
-            // Night Warmth Slider (6500K neutral -> 2800K warm amber)
-            Column {
-              id: warmthCol
-              width: parent.halfW
-              spacing: Style.space(6)
-              readonly property real warmthFrac: Math.max(0, Math.min(1, (6500 - deck.host.nightTempK) / 3700))
-              Item {
-                width: parent.width
-                implicitHeight: nLbl.implicitHeight
-                height: implicitHeight
-                Text {
-                  id: nLbl
-                  anchors.left: parent.left
-                  textFormat: Text.PlainText
-                  font.family: deck.fontFamily
-                  font.pixelSize: Style.font.bodySmall
-                  color: deck.host.nightLightActive ? deck.accentSolid : deck.fg
-                  text: "󰔎 " + deck.strings.t("warmth")
-                  MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deck.host.toggleNightLight() }
-                }
-                Text {
-                  anchors.right: parent.right
-                  textFormat: Text.PlainText
-                  font.family: deck.fontFamily
-                  font.pixelSize: Style.font.bodySmall
-                  font.bold: true
-                  color: deck.fg
-                  text: Commons.I18n.formatNumber(deck.host.nightTempK, 0) + "K"
-                }
-              }
-              Item {
-                width: parent.width
-                implicitHeight: Style.space(20)
-                height: implicitHeight
-                Rectangle {
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: parent.width; height: Math.max(7, Style.space(7)); radius: Style.cornerRadius; color: deck.track
-                  Rectangle {
-                    width: parent.width * warmthCol.warmthFrac
-                    height: parent.height; radius: Style.cornerRadius
-                    color: deck.accentSolid
-                    Behavior on width { NumberAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic } }
-                  }
-                }
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  function apply(mx) { deck.host.setNightWarmthPct(Math.round(100 * Math.max(0, Math.min(1, mx / Math.max(1, width))))) }
-                  onPressed: function(m) { apply(m.x) }
-                  onPositionChanged: function(m) { if (pressed) apply(m.x) }
-                }
-              }
-            }
+          Text {
+            textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.dim
+            text: deck.strings.t("ctrl.matrix")
           }
 
-          // 6 Tactical Omarchy Toggles (3x2 grid)
           Grid {
             width: parent.width
-            columns: 3
-            spacing: Style.spacing.sm
-            readonly property real cellW: Math.floor((width - spacing * 2) / 3)
+            columns: 4
+            spacing: Style.space(6)
+            readonly property real cellW: Math.floor((width - spacing * 3) / 4)
 
             Button {
-              width: parent.cellW
-              foreground: deck.host.dndActive ? deck.hot : deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-              bordered: true; selected: deck.host.dndActive; verticalPadding: Style.space(8)
+              width: parent.cellW; foreground: deck.host.dndActive ? deck.hot : deck.fg; accent: deck.accent
+              fontFamily: deck.fontFamily; fontSize: Style.font.caption; bordered: true; selected: deck.host.dndActive
+              horizontalPadding: Style.space(4); verticalPadding: Style.space(7)
               text: "󰂛 " + deck.strings.t("ctrl.dnd")
               onClicked: deck.host.toggleDnd()
             }
             Button {
-              width: parent.cellW
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-              bordered: true; selected: deck.host.stayAwakeActive; verticalPadding: Style.space(8)
+              width: parent.cellW; foreground: deck.fg; accent: deck.accent
+              fontFamily: deck.fontFamily; fontSize: Style.font.caption; bordered: true; selected: deck.host.stayAwakeActive
+              horizontalPadding: Style.space(4); verticalPadding: Style.space(7)
               text: " " + deck.strings.t("ctrl.awake")
               onClicked: deck.host.toggleStayAwake()
             }
             Button {
-              width: parent.cellW
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-              bordered: true; selected: deck.host.nightLightActive; verticalPadding: Style.space(8)
+              width: parent.cellW; foreground: deck.fg; accent: deck.accent
+              fontFamily: deck.fontFamily; fontSize: Style.font.caption; bordered: true; selected: deck.host.nightLightActive
+              horizontalPadding: Style.space(4); verticalPadding: Style.space(7)
               text: "󰔎 " + deck.strings.t("ctrl.night")
               onClicked: deck.host.toggleNightLight()
             }
             Button {
-              width: parent.cellW
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-              bordered: true; verticalPadding: Style.space(8)
+              width: parent.cellW; foreground: deck.host.turboActive ? deck.accentSolid : deck.fg; accent: deck.accent
+              fontFamily: deck.fontFamily; fontSize: Style.font.caption; bordered: true; selected: deck.host.turboActive
+              horizontalPadding: Style.space(4); verticalPadding: Style.space(7)
+              text: "󰊗 " + deck.strings.t("ctrl.game")
+              onClicked: deck.host.toggleTurboMode()
+            }
+            Button {
+              width: parent.cellW; foreground: deck.fg; accent: deck.accent
+              fontFamily: deck.fontFamily; fontSize: Style.font.caption; bordered: true
+              selected: (Quickshell.screens || []).length > 1 && deck.host.secondaryMinimal
+              horizontalPadding: Style.space(4); verticalPadding: Style.space(7)
+              text: (Quickshell.screens || []).length > 1
+                ? ("󰍺 " + (deck.host.secondaryMinimal ? deck.strings.t("ctrl.monSmart") : deck.strings.t("ctrl.monAll")))
+                : ("󰕰 " + (deck.host.barStyle === "rail" ? "Rail" : "Isla"))
+              onClicked: {
+                if ((Quickshell.screens || []).length > 1) deck.host.toggleSecondaryMinimal()
+                else deck.host.toggleBarStyle()
+              }
+            }
+            Button {
+              width: parent.cellW; foreground: deck.fg; accent: deck.accent
+              fontFamily: deck.fontFamily; fontSize: Style.font.caption; bordered: true
+              horizontalPadding: Style.space(4); verticalPadding: Style.space(7)
               text: "󰅌 " + deck.strings.t("ctrl.clipboard")
               onClicked: deck.host.openClipboard()
             }
             Button {
-              width: parent.cellW
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-              bordered: true; verticalPadding: Style.space(8)
+              width: parent.cellW; foreground: deck.fg; accent: deck.accent
+              fontFamily: deck.fontFamily; fontSize: Style.font.caption; bordered: true
+              horizontalPadding: Style.space(4); verticalPadding: Style.space(7)
               text: "󰌾 " + deck.strings.t("ctrl.lock")
               onClicked: deck.host.lockSession()
             }
             Button {
-              width: parent.cellW
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-              bordered: true; selected: (Quickshell.screens || []).length > 1 && deck.host.secondaryMinimal; verticalPadding: Style.space(8)
-              text: (Quickshell.screens || []).length > 1
-                ? ("󰍺 " + (deck.host.secondaryMinimal ? deck.strings.t("ctrl.monSmart") : deck.strings.t("ctrl.monAll")))
-                : ("󰔟 " + deck.strings.t("tab.flow"))
-              onClicked: {
-                if ((Quickshell.screens || []).length > 1) deck.host.toggleSecondaryMinimal()
-                else deck.host.activeTab = "flow"
-              }
+              width: parent.cellW; foreground: deck.fg; accent: deck.accent
+              fontFamily: deck.fontFamily; fontSize: Style.font.caption; bordered: true
+              horizontalPadding: Style.space(4); verticalPadding: Style.space(7)
+              text: "󰑓 " + deck.strings.t("ctrl.reload")
+              onClicked: deck.host.reloadHyprland()
             }
           }
         }
       }
 
-      // 1D. Live 4-Cell Telemetry Ribbon (CPU / GPU / RAM / NET — click opens Núcleo!)
+      // 1D. Live 4-Cell Telemetry Ribbon WITH LIVE SPARKLINES (click opens Núcleo!)
       Item {
         width: parent.width
-        implicitHeight: Style.space(76)
+        implicitHeight: Style.space(86)
         height: implicitHeight
 
         Row {
           id: telRow
           width: parent.width
           height: parent.height
-          spacing: Style.spacing.sm
+          spacing: Style.space(7)
           readonly property bool showGpu: deck.host.gpuPct >= 0
           readonly property int cols: showGpu ? 4 : 3
           readonly property real cellW: Math.floor((width - spacing * (cols - 1)) / cols)
 
           // CPU
           BorderSurface {
-            width: telRow.cellW; implicitHeight: Style.space(76); height: implicitHeight; radius: Style.cornerRadius
+            width: telRow.cellW; implicitHeight: Style.space(86); height: implicitHeight; radius: Style.cornerRadius
             color: telMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent)
             borderSpec: Border.flat(deck.host.cpuPct >= 85 ? deck.hot : deck.track, Math.max(1, Style.spacing.hairline))
             Column {
-              anchors.fill: parent; anchors.margins: Style.space(10); spacing: Style.space(5)
+              anchors.fill: parent; anchors.margins: Style.space(9); spacing: Style.space(3)
               Item {
                 width: parent.width; implicitHeight: tc1.implicitHeight; height: implicitHeight
                 Text { id: tc1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.strings.t("cpu") }
                 Text { visible: deck.host.cpuTempC > 0; anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: Commons.I18n.formatNumber(deck.host.cpuTempC, 0) + "°C" }
               }
-              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.title; font.bold: true; color: deck.host.cpuPct >= 85 ? deck.hot : deck.fg; text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(deck.host.cpuPct, 0)) }
-              Rectangle { width: parent.width; height: 4; color: deck.track; Rectangle { width: parent.width * Math.min(1, deck.host.cpuPct / 100); height: 4; color: deck.host.cpuPct >= 85 ? deck.hot : deck.accentSolid } }
+              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.subtitle + 2; font.bold: true; color: deck.host.cpuPct >= 85 ? deck.hot : deck.fg; text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(deck.host.cpuPct, 0)) }
+              Sparkline {
+                width: parent.width; height: Style.space(22)
+                samples: deck.host.cpuHistory
+                maxValue: 100
+                strokeColor: deck.host.cpuPct >= 85 ? deck.hot : deck.accentSolid
+              }
             }
           }
 
-          // GPU (when NVIDIA GPU is present)
+          // GPU
           BorderSurface {
             visible: telRow.showGpu
-            width: telRow.cellW; implicitHeight: Style.space(76); height: implicitHeight; radius: Style.cornerRadius
+            width: telRow.cellW; implicitHeight: Style.space(86); height: implicitHeight; radius: Style.cornerRadius
             color: telMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent)
             borderSpec: Border.flat(deck.host.gpuPct >= 90 ? deck.hot : deck.track, Math.max(1, Style.spacing.hairline))
             Column {
-              anchors.fill: parent; anchors.margins: Style.space(10); spacing: Style.space(5)
+              anchors.fill: parent; anchors.margins: Style.space(9); spacing: Style.space(3)
               Item {
                 width: parent.width; implicitHeight: tg1.implicitHeight; height: implicitHeight
                 Text { id: tg1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.strings.t("gpu") }
                 Text { visible: deck.host.gpuTempC > 0; anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: Commons.I18n.formatNumber(deck.host.gpuTempC, 0) + "°C" }
               }
-              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.title; font.bold: true; color: deck.host.gpuPct >= 90 ? deck.hot : deck.fg; text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(Math.max(0, deck.host.gpuPct), 0)) }
-              Rectangle { width: parent.width; height: 4; color: deck.track; Rectangle { width: parent.width * Math.min(1, Math.max(0, deck.host.gpuPct) / 100); height: 4; color: deck.host.gpuPct >= 90 ? deck.hot : deck.accentSolid } }
+              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.subtitle + 2; font.bold: true; color: deck.host.gpuPct >= 90 ? deck.hot : deck.fg; text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(Math.max(0, deck.host.gpuPct), 0)) }
+              Sparkline {
+                width: parent.width; height: Style.space(22)
+                samples: deck.host.gpuHistory
+                maxValue: 100
+                strokeColor: deck.host.gpuPct >= 90 ? deck.hot : deck.accentSolid
+              }
             }
           }
 
           // RAM
           BorderSurface {
-            width: telRow.cellW; implicitHeight: Style.space(76); height: implicitHeight; radius: Style.cornerRadius
+            width: telRow.cellW; implicitHeight: Style.space(86); height: implicitHeight; radius: Style.cornerRadius
             color: telMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent)
             borderSpec: Border.flat(deck.host.ramPct >= 90 ? deck.hot : deck.track, Math.max(1, Style.spacing.hairline))
             Column {
-              anchors.fill: parent; anchors.margins: Style.space(10); spacing: Style.space(5)
+              anchors.fill: parent; anchors.margins: Style.space(9); spacing: Style.space(3)
               Item {
                 width: parent.width; implicitHeight: tr1.implicitHeight; height: implicitHeight
                 Text { id: tr1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.strings.t("ram") }
                 Text { anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.host.ramUsedText }
               }
-              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.title; font.bold: true; color: deck.host.ramPct >= 90 ? deck.hot : deck.fg; text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(deck.host.ramPct, 0)) }
-              Rectangle { width: parent.width; height: 4; color: deck.track; Rectangle { width: parent.width * Math.min(1, deck.host.ramPct / 100); height: 4; color: deck.host.ramPct >= 90 ? deck.hot : deck.accentSolid } }
+              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.subtitle + 2; font.bold: true; color: deck.host.ramPct >= 90 ? deck.hot : deck.fg; text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(deck.host.ramPct, 0)) }
+              Sparkline {
+                width: parent.width; height: Style.space(22)
+                samples: deck.host.ramHistory
+                maxValue: 100
+                strokeColor: deck.host.ramPct >= 90 ? deck.hot : deck.accentSolid
+              }
             }
           }
 
           // NET
           BorderSurface {
-            width: telRow.cellW; implicitHeight: Style.space(76); height: implicitHeight; radius: Style.cornerRadius
+            width: telRow.cellW; implicitHeight: Style.space(86); height: implicitHeight; radius: Style.cornerRadius
             color: telMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent)
             borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
             Column {
-              anchors.fill: parent; anchors.margins: Style.space(10); spacing: Style.space(5)
+              anchors.fill: parent; anchors.margins: Style.space(9); spacing: Style.space(3)
               Item {
                 width: parent.width; implicitHeight: tn1.implicitHeight; height: implicitHeight
                 Text { id: tn1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.strings.t("net") }
                 Text { anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: "I/O" }
               }
-              Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.subtitle; font.bold: true; color: deck.fg; text: deck.host.netSpeedText }
-              Rectangle {
-                width: parent.width; height: 4; color: deck.track
-                Rectangle {
-                  width: parent.width * deck.host.netActivityFrac; height: 4; color: deck.accentSolid
-                  Behavior on width { NumberAnimation { duration: Style.duration(240); easing.type: Easing.OutCubic } }
-                }
+              Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.body; font.bold: true; color: deck.fg; text: deck.host.netSpeedText }
+              Sparkline {
+                width: parent.width; height: Style.space(22)
+                samples: deck.host.netHistory
+                maxValue: 100
+                strokeColor: deck.accentSolid
               }
             }
           }
@@ -761,13 +546,97 @@ Item {
           onClicked: if (deck.host && deck.host.hasWidget("corico.nucleo")) deck.host.summonBarWidget("corico.nucleo", deck.win.screenName)
         }
       }
+
+      // 1E. Live Claudito Quota + Superwhisper Quick Dictation Strip
+      Row {
+        width: parent.width
+        spacing: Style.space(7)
+        readonly property real halfW: Math.floor((width - spacing) / 2)
+
+        // Claudito Quota Mini-Card
+        BorderSurface {
+          width: parent.halfW; implicitHeight: Style.space(48); height: implicitHeight; radius: Style.cornerRadius
+          color: clCardMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent)
+          borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
+
+          Item {
+            anchors.fill: parent; anchors.leftMargin: Style.space(10); anchors.rightMargin: Style.space(10)
+            Column {
+              anchors.left: parent.left; anchors.right: clBarWrap.left; anchors.rightMargin: Style.space(8); anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(2)
+              Text {
+                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg
+                text: "󰚩 Claudito"
+              }
+              Text {
+                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: deck.dim
+                text: deck.host ? deck.host.pluginLiveSubtitle("corico.claudito", deck.strings.t("live.idle")) : ""
+              }
+            }
+            Rectangle {
+              id: clBarWrap
+              anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(58); height: Style.space(5); radius: Style.cornerRadius; color: deck.track
+              Rectangle {
+                width: parent.width * (deck.host && deck.host._clauditoFivePct >= 0 ? Math.min(1, deck.host._clauditoFivePct / 100) : 0)
+                height: parent.height; radius: Style.cornerRadius
+                color: deck.host && deck.host._clauditoFivePct >= 80 ? deck.hot : deck.accentSolid
+              }
+            }
+          }
+          MouseArea {
+            id: clCardMouse
+            anchors.fill: parent; hoverEnabled: true
+            cursorShape: deck.host && deck.host.hasWidget("corico.claudito") ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: if (deck.host && deck.host.hasWidget("corico.claudito")) deck.host.summonBarWidget("corico.claudito", deck.win.screenName)
+          }
+        }
+
+        // Superwhisper Live Card
+        BorderSurface {
+          width: parent.halfW; implicitHeight: Style.space(48); height: implicitHeight; radius: Style.cornerRadius
+          color: Style.normalFillFor(deck.fg, deck.accent)
+          borderSpec: Border.flat(deck.host && deck.host.voiceActive ? deck.warm : deck.track, Math.max(1, Style.spacing.hairline))
+
+          Item {
+            anchors.fill: parent; anchors.leftMargin: Style.space(10); anchors.rightMargin: Style.space(8)
+            Column {
+              anchors.left: parent.left; anchors.right: swBtn.left; anchors.rightMargin: Style.space(8); anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(2)
+              Text {
+                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+                color: deck.host && deck.host.voiceActive ? deck.warm : deck.fg
+                text: "󰍬 Superwhisper"
+              }
+              Text {
+                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: deck.dim
+                text: deck.host && deck.host.voiceActive ? deck.strings.t("voice.listening") : deck.strings.t("voice.ready")
+              }
+            }
+            Button {
+              id: swBtn
+              anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+              foreground: deck.host && deck.host.voiceActive ? deck.warm : deck.fg
+              accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption - 1
+              bordered: true; selected: !!(deck.host && deck.host.voiceActive)
+              horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+              text: deck.host && deck.host.voiceActive ? deck.strings.t("flow.stop") : deck.strings.t("voice.dictate")
+              onClicked: deck.host.toggleVoiceDictation()
+            }
+          }
+        }
+      }
     }
 
     // ==================== TAB 2: PLUGINS HUB ====================
     Column {
       visible: deck.activeTab === "plugins"
       width: parent.width
-      spacing: Style.space(14)
+      spacing: Style.space(12)
 
       Item {
         width: parent.width
@@ -777,11 +646,10 @@ Item {
         Text { anchors.right: parent.right; anchors.baseline: plHdr.baseline; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.strings.t("pinHint") }
       }
 
-      // Rich 2-column Plugin Cards with 1-click Pin toggle
       Grid {
         width: parent.width
         columns: 2
-        spacing: Style.spacing.sm
+        spacing: Style.space(7)
         readonly property real cardW: Math.floor((width - spacing) / 2)
 
         Repeater {
@@ -790,7 +658,7 @@ Item {
             id: pCard
             required property var modelData
             width: parent.cardW
-            implicitHeight: Style.space(64)
+            implicitHeight: Style.space(58)
             height: implicitHeight
             radius: Style.cornerRadius
             color: pCardMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent)
@@ -799,20 +667,15 @@ Item {
               Math.max(1, Style.spacing.hairline)
             )
 
-            // Left accent stripe for pinned plugins
             Rectangle {
               visible: pCard.modelData.onCompact
-              anchors.left: parent.left
-              anchors.top: parent.top
-              anchors.bottom: parent.bottom
-              width: Math.max(3, Style.space(3))
-              color: deck.accentSolid
+              anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+              width: Math.max(3, Style.space(3)); color: deck.accentSolid
             }
 
             MouseArea {
               id: pCardMouse
-              anchors.fill: parent
-              hoverEnabled: true
+              anchors.fill: parent; hoverEnabled: true
               acceptedButtons: Qt.LeftButton | Qt.RightButton
               cursorShape: Qt.PointingHandCursor
               onClicked: function(m) {
@@ -822,35 +685,32 @@ Item {
             }
 
             Row {
-              anchors.left: parent.left
-              anchors.leftMargin: Style.space(12)
-              anchors.right: pinBtn.left
-              anchors.rightMargin: Style.space(8)
+              anchors.left: parent.left; anchors.leftMargin: Style.space(10)
+              anchors.right: pinBtn.left; anchors.rightMargin: Style.space(6)
               anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.spacing.sm
+              spacing: Style.space(8)
 
               Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Style.space(34); height: Style.space(34); radius: Style.cornerRadius
-                color: deck.track
+                width: Style.space(30); height: Style.space(30); radius: Style.cornerRadius; color: deck.track
                 Text {
-                  anchors.centerIn: parent; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.subtitle; color: deck.fg
+                  anchors.centerIn: parent; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.body; color: deck.fg
                   text: pCard.modelData.glyph
                 }
               }
 
               Column {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(Style.space(60), parent.width - Style.space(42))
+                width: Math.max(Style.space(50), parent.width - Style.space(38))
                 spacing: Style.space(2)
                 Text {
                   width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                  font.family: deck.fontFamily; font.pixelSize: Style.font.body; font.bold: true; color: deck.fg
+                  font.family: deck.fontFamily; font.pixelSize: Style.font.bodySmall; font.bold: true; color: deck.fg
                   text: pCard.modelData.name
                 }
                 Text {
                   width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                  font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+                  font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: deck.dim
                   text: deck.host.pluginLiveSubtitle(pCard.modelData.id, pCard.modelData.description)
                 }
               }
@@ -859,12 +719,11 @@ Item {
             Button {
               id: pinBtn
               z: 2
-              anchors.right: parent.right
-              anchors.rightMargin: Style.space(10)
+              anchors.right: parent.right; anchors.rightMargin: Style.space(8)
               anchors.verticalCenter: parent.verticalCenter
               foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
               bordered: true; selected: pCard.modelData.onCompact
-              horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+              horizontalPadding: Style.space(7); verticalPadding: Style.space(3)
               text: pCard.modelData.onCompact ? "●" : "○"
               tooltipText: deck.strings.t("pinHint")
               onClicked: deck.host.togglePluginPin(pCard.modelData.id)
@@ -873,18 +732,18 @@ Item {
         }
       }
 
-      // Balanced Live Omarchy Bar Widgets Split Shelf (live on primary, quick launchers on secondary!)
+      // Omarchy Bar Widgets Shelf
       Column {
         visible: deck.host && deck.host.expandedSystemWidgets.length > 0
         width: parent.width
-        spacing: Style.spacing.sm
+        spacing: Style.space(6)
 
         PanelSectionHeader { text: deck.strings.t("widgets"); foreground: deck.fg; fontFamily: deck.fontFamily }
 
         BorderSurface {
           visible: deck.win.isFullIsland
           width: parent.width
-          implicitHeight: splitWidgetsWrap.implicitHeight + Style.space(16)
+          implicitHeight: splitWidgetsWrap.implicitHeight + Style.space(14)
           height: implicitHeight
           radius: Style.cornerRadius
           color: Style.normalFillFor(deck.fg, deck.accent)
@@ -892,11 +751,9 @@ Item {
 
           Item {
             id: splitWidgetsWrap
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.margins: Style.space(8)
-            readonly property bool stacked: (infoRow.implicitWidth + ctrlRow.implicitWidth + Style.space(16)) > width
+            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: Style.space(7)
+            readonly property bool stacked: (infoRow.implicitWidth + ctrlRow.implicitWidth + Style.space(14)) > width
             implicitHeight: stacked
               ? infoRow.implicitHeight + Style.space(6) + ctrlRow.implicitHeight
               : Math.max(infoRow.implicitHeight, ctrlRow.implicitHeight)
@@ -904,16 +761,14 @@ Item {
 
             Row {
               id: infoRow
-              anchors.left: parent.left
-              anchors.top: parent.top
-              spacing: Style.space(6)
+              anchors.left: parent.left; anchors.top: parent.top; spacing: Style.space(5)
               Repeater {
                 model: deck.win.isFullIsland && deck.host ? deck.host.expandedInfoWidgets : []
                 WidgetSlot {
                   required property var modelData
                   host: deck.host; screenName: deck.win.screenName
                   widgetId: modelData.id; widgetSettings: modelData.settings
-                  slotHeight: Math.max(Style.space(38), deck.win.compactH + Style.space(4)); gapAfter: Style.space(4)
+                  slotHeight: Math.max(Style.space(34), deck.win.compactH); gapAfter: Style.space(4)
                   underFullscreen: deck.win.underFullscreen; hoverCell: true
                 }
               }
@@ -925,14 +780,14 @@ Item {
               anchors.left: splitWidgetsWrap.stacked ? parent.left : undefined
               anchors.top: splitWidgetsWrap.stacked ? infoRow.bottom : parent.top
               anchors.topMargin: splitWidgetsWrap.stacked ? Style.space(6) : 0
-              spacing: Style.space(6)
+              spacing: Style.space(5)
               Repeater {
                 model: deck.win.isFullIsland && deck.host ? deck.host.expandedControlWidgets : []
                 WidgetSlot {
                   required property var modelData
                   host: deck.host; screenName: deck.win.screenName
                   widgetId: modelData.id; widgetSettings: modelData.settings
-                  slotHeight: Math.max(Style.space(38), deck.win.compactH + Style.space(4)); gapAfter: Style.space(4)
+                  slotHeight: Math.max(Style.space(34), deck.win.compactH); gapAfter: Style.space(4)
                   underFullscreen: deck.win.underFullscreen; hoverCell: true
                 }
               }
@@ -940,12 +795,9 @@ Item {
           }
         }
 
-        // Secondary monitor fallback: clean clickable launchers routed to mounted Omarchy widgets
         Flow {
           visible: !deck.win.isFullIsland
-          width: parent.width
-          spacing: Style.spacing.sm
-
+          width: parent.width; spacing: Style.space(6)
           Repeater {
             model: !deck.win.isFullIsland && deck.host
               ? deck.host.expandedSystemWidgets.filter(function(w) {
@@ -955,8 +807,8 @@ Item {
               : []
             Button {
               required property var modelData
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-              bordered: true; horizontalPadding: Style.space(12); verticalPadding: Style.space(6)
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+              bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(5)
               text: deck.host.widgetDisplayName(modelData.id)
               onClicked: deck.host.summonBarWidget(modelData.id, deck.win.screenName)
             }
@@ -965,21 +817,21 @@ Item {
       }
     }
 
-    // ==================== TAB 3: FLOW (TIMER + CAPTURES + NOTIFICATIONS) ====================
+    // ==================== TAB 3: FLOW (TIMER + CAPTURES/COLOR PICKER + CLIPBOARD PEEK + NOTIFS) ====================
     Column {
       visible: deck.activeTab === "flow"
       width: parent.width
-      spacing: Style.space(14)
+      spacing: Style.space(11)
 
       Row {
         width: parent.width
-        spacing: Style.spacing.sm
+        spacing: Style.space(8)
         readonly property real halfW: Math.floor((width - spacing) / 2)
 
-        // Focus Timer Card (detaches to Magnetic Satellite Pill!)
+        // Focus Timer Card (Unified across Bar + Akko RGB + Mini Screen)
         BorderSurface {
           width: parent.halfW
-          implicitHeight: Math.max(pomoCol.implicitHeight, captureCol.implicitHeight) + Style.space(26)
+          implicitHeight: Math.max(pomoCol.implicitHeight, captureCol.implicitHeight) + Style.space(22)
           height: implicitHeight
           radius: Style.cornerRadius
           color: Style.normalFillFor(deck.fg, deck.accent)
@@ -988,8 +840,8 @@ Item {
           Column {
             id: pomoCol
             anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            anchors.margins: Style.space(13)
-            spacing: Style.spacing.sm
+            anchors.margins: Style.space(11)
+            spacing: Style.space(8)
 
             Item {
               width: parent.width; implicitHeight: ph1.implicitHeight; height: implicitHeight
@@ -1005,60 +857,59 @@ Item {
             }
 
             Text {
-              textFormat: Text.PlainText
-              font.family: deck.fontFamily
-              font.pixelSize: Style.font.display + Style.space(4)
-              font.bold: true
-              color: deck.fg
+              textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.display + Style.space(2); font.bold: true; color: deck.fg
               text: deck.win.formatDuration(deck.host.pomoSeconds)
             }
 
-            Row {
-              spacing: Style.spacing.sm
+            Flow {
+              width: parent.width
+              spacing: Style.space(6)
               Button {
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-                bordered: true; selected: deck.host.pomoRunning; horizontalPadding: Style.space(12); verticalPadding: Style.space(6)
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; selected: deck.host.pomoRunning; horizontalPadding: Style.space(10); verticalPadding: Style.space(5)
                 text: deck.host.pomoRunning ? ("󰏤 " + deck.strings.t("flow.pause")) : ("󰐊 " + deck.strings.t("flow.start"))
                 onClicked: deck.host.togglePomo()
               }
               Button {
                 visible: deck.host.pomoRunning
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-                bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
-                text: "󰒭"
-                tooltipText: deck.strings.t("flow.skip")
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(5)
+                text: "󰒭"; tooltipText: deck.strings.t("flow.skip")
                 onClicked: deck.host.skipPomo()
               }
               Button {
                 visible: deck.host.pomoRunning
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-                bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
-                text: "󰓛"
-                tooltipText: deck.strings.t("flow.reset")
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(5)
+                text: "󰓛"; tooltipText: deck.strings.t("flow.reset")
                 onClicked: deck.host.resetPomo()
               }
               Button {
                 visible: !deck.host.pomoRunning
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-                bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
-                text: "25m"
-                onClicked: deck.host.setPomoMinutes(25)
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(5)
+                text: "25m"; onClicked: deck.host.setPomoMinutes(25)
               }
               Button {
                 visible: !deck.host.pomoRunning
-                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-                bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(6)
-                text: "5m"
-                onClicked: deck.host.setPomoMinutes(5)
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(5)
+                text: "50m"; onClicked: deck.host.setPomoMinutes(50)
+              }
+              Button {
+                visible: !deck.host.pomoRunning
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(5)
+                text: "5m"; onClicked: deck.host.setPomoMinutes(5)
               }
             }
           }
         }
 
-        // Quick Captures Card (Region / OCR / Video / QR)
+        // Quick Captures Card (Region / OCR / Video / QR + Color Picker)
         BorderSurface {
           width: parent.halfW
-          implicitHeight: Math.max(pomoCol.implicitHeight, captureCol.implicitHeight) + Style.space(26)
+          implicitHeight: Math.max(pomoCol.implicitHeight, captureCol.implicitHeight) + Style.space(22)
           height: implicitHeight
           radius: Style.cornerRadius
           color: Style.normalFillFor(deck.fg, deck.accent)
@@ -1067,40 +918,114 @@ Item {
           Column {
             id: captureCol
             anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            anchors.margins: Style.space(13)
-            spacing: Style.spacing.sm
+            anchors.margins: Style.space(11)
+            spacing: Style.space(7)
 
             PanelSectionHeader { text: deck.strings.t("flow.capture"); foreground: deck.fg; fontFamily: deck.fontFamily }
 
             Grid {
-              width: parent.width
-              columns: 2
-              spacing: Style.spacing.sm
+              width: parent.width; columns: 2; spacing: Style.space(6)
               readonly property real cw: Math.floor((width - spacing) / 2)
 
               Button {
-                width: parent.cw; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-                bordered: true; verticalPadding: Style.space(9)
+                width: parent.cw; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; verticalPadding: Style.space(6)
                 text: "󰩭 " + deck.strings.t("flow.region")
                 onClicked: deck.host.runCapture("omarchy-capture-region")
               }
               Button {
-                width: parent.cw; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-                bordered: true; verticalPadding: Style.space(9)
+                width: parent.cw; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; verticalPadding: Style.space(6)
                 text: "󰊄 " + deck.strings.t("flow.ocr")
                 onClicked: deck.host.runCapture("omarchy-capture-text")
               }
               Button {
-                width: parent.cw; foreground: deck.host.recordingActive ? deck.hot : deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-                bordered: true; selected: deck.host.recordingActive; verticalPadding: Style.space(9)
+                width: parent.cw; foreground: deck.host.recordingActive ? deck.hot : deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; selected: deck.host.recordingActive; verticalPadding: Style.space(6)
                 text: "󰻂 " + (deck.host.recordingActive ? deck.strings.t("flow.stop") : deck.strings.t("flow.video"))
                 onClicked: deck.host.startOrStopRecording()
               }
               Button {
-                width: parent.cw; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall
-                bordered: true; verticalPadding: Style.space(9)
+                width: parent.cw; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; verticalPadding: Style.space(6)
                 text: "󰐲 " + deck.strings.t("flow.qr")
                 onClicked: deck.host.runCapture("omarchy-capture-qr")
+              }
+            }
+
+            Button {
+              width: parent.width; foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+              bordered: true; verticalPadding: Style.space(6)
+              text: "󰈊 " + deck.strings.t("flow.colorPicker")
+              onClicked: deck.host.runColorPicker()
+            }
+          }
+        }
+      }
+
+      // Recent Clipboard Peek (last 3 entries from clipboard-history.json, 1-click re-copy!)
+      BorderSurface {
+        width: parent.width
+        implicitHeight: clipCol.implicitHeight + Style.space(20)
+        height: implicitHeight
+        radius: Style.cornerRadius
+        color: Style.normalFillFor(deck.fg, deck.accent)
+        borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
+
+        Column {
+          id: clipCol
+          anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+          anchors.margins: Style.space(10)
+          spacing: Style.space(6)
+
+          Item {
+            width: parent.width; implicitHeight: Math.max(ch.implicitHeight, openClipBtn.implicitHeight); height: implicitHeight
+            PanelSectionHeader { id: ch; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: deck.strings.t("flow.clipboard"); foreground: deck.fg; fontFamily: deck.fontFamily }
+            Button {
+              id: openClipBtn
+              anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+              bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(3)
+              text: deck.strings.t("flow.openAll")
+              onClicked: deck.host.openClipboard()
+            }
+          }
+
+          Text {
+            visible: !deck.host || deck.host.recentClipboard.length === 0
+            textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+            text: deck.strings.t("flow.emptyClip")
+          }
+
+          Repeater {
+            model: deck.host ? deck.host.recentClipboard : []
+            Rectangle {
+              required property var modelData
+              width: parent.width; height: Style.space(28); radius: Style.cornerRadius
+              color: clItemMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Qt.rgba(deck.fg.r, deck.fg.g, deck.fg.b, 0.04)
+              border.width: Math.max(1, Style.spacing.hairline)
+              border.color: clItemMouse.containsMouse ? deck.accentSolid : deck.track
+
+              Item {
+                anchors.fill: parent; anchors.leftMargin: Style.space(9); anchors.rightMargin: Style.space(9)
+                Text {
+                  anchors.left: parent.left; anchors.right: cpGlyph.left; anchors.rightMargin: Style.space(8)
+                  anchors.verticalCenter: parent.verticalCenter
+                  elide: Text.ElideRight; textFormat: Text.PlainText
+                  font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.fg
+                  text: modelData.preview
+                }
+                Text {
+                  id: cpGlyph
+                  anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.accentSolid
+                  text: "󰆏"
+                }
+              }
+              MouseArea {
+                id: clItemMouse
+                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                onClicked: deck.host.copyClipboardText(modelData.text)
               }
             }
           }
@@ -1110,7 +1035,7 @@ Item {
       // Live Omarchy Notifications Feed
       BorderSurface {
         width: parent.width
-        implicitHeight: notifCol.implicitHeight + Style.space(26)
+        implicitHeight: notifCol.implicitHeight + Style.space(20)
         height: implicitHeight
         radius: Style.cornerRadius
         color: Style.normalFillFor(deck.fg, deck.accent)
@@ -1119,8 +1044,8 @@ Item {
         Column {
           id: notifCol
           anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-          anchors.margins: Style.space(13)
-          spacing: Style.spacing.sm
+          anchors.margins: Style.space(10)
+          spacing: Style.space(6)
 
           Item {
             width: parent.width; implicitHeight: Math.max(nh.implicitHeight, clrBtn.implicitHeight); height: implicitHeight
@@ -1130,7 +1055,7 @@ Item {
               visible: deck.host.recentNotifications.length > 0
               anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
               foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-              bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(4)
+              bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(3)
               text: deck.strings.t("flow.clear")
               onClicked: deck.host.clearNotifications()
             }
@@ -1138,10 +1063,7 @@ Item {
 
           Text {
             visible: deck.host.recentNotifications.length === 0
-            textFormat: Text.PlainText
-            font.family: deck.fontFamily
-            font.pixelSize: Style.font.bodySmall
-            color: deck.dim
+            textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
             text: deck.strings.t("flow.emptyNotifs")
           }
 
@@ -1150,7 +1072,7 @@ Item {
             Rectangle {
               required property var modelData
               width: parent.width
-              implicitHeight: nItemCol.implicitHeight + Style.space(16)
+              implicitHeight: nItemCol.implicitHeight + Style.space(12)
               height: implicitHeight
               radius: Style.cornerRadius
               color: Qt.rgba(deck.fg.r, deck.fg.g, deck.fg.b, 0.04)
@@ -1164,8 +1086,8 @@ Item {
 
               Column {
                 id: nItemCol
-                anchors.left: parent.left; anchors.leftMargin: Style.space(12)
-                anchors.right: parent.right; anchors.rightMargin: Style.space(12)
+                anchors.left: parent.left; anchors.leftMargin: Style.space(10)
+                anchors.right: parent.right; anchors.rightMargin: Style.space(10)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(2)
 
@@ -1173,14 +1095,14 @@ Item {
                   width: parent.width; implicitHeight: nApp.implicitHeight; height: implicitHeight
                   Text {
                     id: nApp; anchors.left: parent.left; textFormat: Text.PlainText
-                    font.family: deck.fontFamily; font.pixelSize: Style.font.bodySmall; font.bold: true; color: deck.fg
+                    font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg
                     text: modelData.app + (modelData.count > 1 ? (" ×" + Commons.I18n.formatNumber(modelData.count, 0)) : "")
                   }
                   Text { anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim; text: deck.relativeTime(modelData.ts) }
                 }
                 Text {
                   width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                  font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+                  font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: deck.dim
                   text: modelData.summary + (modelData.body ? " — " + modelData.body : "")
                 }
               }
@@ -1190,52 +1112,370 @@ Item {
       }
     }
 
-    // ==================== TAB 4: INTEGRATED COMMAND PALETTE ====================
+    // ==================== TAB 4: HARDWARE DECK (MOUSE · AKKO RGB · MINI LCD · MONITORS) ====================
+    Column {
+      visible: deck.activeTab === "hw"
+      width: parent.width
+      spacing: Style.space(10)
+
+      Grid {
+        id: hwGrid
+        width: parent.width
+        columns: 2
+        spacing: Style.space(8)
+        readonly property real cardW: Math.floor((width - spacing) / 2)
+        readonly property real topRowH: Math.max(hwMouseCol.implicitHeight, hwKbCol.implicitHeight) + Style.space(22)
+        readonly property real botRowH: Math.max(hwMiniCol.implicitHeight, hwMonCol.implicitHeight) + Style.space(22)
+
+        // 4A. Mouse Card (corico.mouse)
+        BorderSurface {
+          width: hwGrid.cardW
+          implicitHeight: hwGrid.topRowH
+          height: implicitHeight
+          radius: Style.cornerRadius
+          color: Style.normalFillFor(deck.fg, deck.accent)
+          borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
+
+          Column {
+            id: hwMouseCol
+            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: Style.space(11)
+            spacing: Style.space(8)
+
+            Item {
+              width: parent.width; implicitHeight: hm1.implicitHeight; height: implicitHeight
+              Text { id: hm1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg; text: "󰍽 " + deck.strings.t("hw.mouse") }
+              Text {
+                anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+                color: deck.host._mousePct >= 0 && deck.host._mousePct <= 15 ? deck.hot : deck.accentSolid
+                text: deck.host._mousePct >= 0 ? ((deck.host._mouseCharging ? "⚡ " : "") + Commons.I18n.formatNumber(deck.host._mousePct, 0) + "%") : "--"
+              }
+            }
+
+            Rectangle {
+              width: parent.width; height: Style.space(5); radius: Style.cornerRadius; color: deck.track
+              Rectangle {
+                width: parent.width * (deck.host._mousePct >= 0 ? Math.min(1, deck.host._mousePct / 100) : 0)
+                height: parent.height; radius: Style.cornerRadius
+                color: deck.host._mousePct <= 15 ? deck.hot : deck.accentSolid
+              }
+            }
+
+            Text {
+              width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+              font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+              text: deck.host._mouseRuleCount > 0
+                ? deck.strings.tn("live.rules", deck.host._mouseRuleCount).arg(Commons.I18n.formatNumber(deck.host._mouseRuleCount, 0))
+                : deck.strings.t("hw.dpiStages")
+            }
+
+            Flow {
+              width: parent.width; spacing: Style.space(5)
+              Repeater {
+                model: deck.host && deck.host.mouseStages.length > 0 ? deck.host.mouseStages : [800, 1600, 3200]
+                Button {
+                  required property var modelData
+                  required property int index
+                  foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption - 1
+                  bordered: true; selected: deck.host && deck.host.mouseActiveStage === index
+                  horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                  text: String(modelData)
+                  onClicked: deck.host.setMouseStage(index)
+                }
+              }
+              Button {
+                visible: deck.host && deck.host.hasWidget("corico.mouse")
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption - 1
+                bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                text: "↗"
+                tooltipText: deck.strings.t("hw.openPanel")
+                onClicked: deck.host.summonBarWidget("corico.mouse", deck.win.screenName)
+              }
+            }
+          }
+        }
+
+        // 4B. Akko RGB Card (corico.keyboard)
+        BorderSurface {
+          width: hwGrid.cardW
+          implicitHeight: hwGrid.topRowH
+          height: implicitHeight
+          radius: Style.cornerRadius
+          color: Style.normalFillFor(deck.fg, deck.accent)
+          borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
+
+          Column {
+            id: hwKbCol
+            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: Style.space(11)
+            spacing: Style.space(8)
+
+            Item {
+              width: parent.width; implicitHeight: hk1.implicitHeight; height: implicitHeight
+              Text { id: hk1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg; text: "󰌌 " + deck.strings.t("hw.keyboard") }
+              Text {
+                anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+                color: deck.host._kbOn ? deck.accentSolid : deck.dim
+                text: deck.host._kbOn ? (deck.host._kbThemeSync ? deck.strings.t("live.theme") : (deck.host._kbMode || "ON")) : deck.strings.t("live.off")
+              }
+            }
+
+            Flow {
+              width: parent.width; spacing: Style.space(5)
+              Button {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption - 1
+                bordered: true; selected: deck.host._kbOn && deck.host._kbThemeSync
+                horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                text: deck.strings.t("live.theme")
+                onClicked: deck.host.setKbThemeSync(false)
+              }
+              Button {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption - 1
+                bordered: true; selected: deck.host._kbOn && deck.host._kbMode === "Direct"
+                horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                text: "Direct"
+                onClicked: deck.host.setKbMode("Direct")
+              }
+              Button {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption - 1
+                bordered: true; selected: !deck.host._kbOn
+                horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                text: deck.host._kbOn ? deck.strings.t("live.off") : "ON"
+                onClicked: deck.host.toggleKbPower()
+              }
+              Button {
+                visible: deck.host && deck.host.hasWidget("corico.keyboard")
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption - 1
+                bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                text: "↗"
+                tooltipText: deck.strings.t("hw.openPanel")
+                onClicked: deck.host.summonBarWidget("corico.keyboard", deck.win.screenName)
+              }
+            }
+
+            // Intensity Slider
+            Column {
+              width: parent.width; spacing: Style.space(3)
+              Item {
+                width: parent.width; implicitHeight: kiLbl.implicitHeight; height: implicitHeight
+                Text { id: kiLbl; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: deck.dim; text: deck.strings.t("hw.intensity") }
+                Text { anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); font.bold: true; color: deck.fg; text: Commons.I18n.formatNumber(deck.host._kbIntensity, 0) + "%" }
+              }
+              Item {
+                width: parent.width; height: Style.space(14)
+                Rectangle {
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width; height: Style.space(5); radius: Style.cornerRadius; color: deck.track
+                  Rectangle { width: parent.width * Math.min(1, deck.host._kbIntensity / 100); height: parent.height; radius: Style.cornerRadius; color: deck.accentSolid }
+                }
+                MouseArea {
+                  anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                  function apply(mx) { deck.host.setKbIntensity(Math.round(100 * Math.max(0, Math.min(1, mx / Math.max(1, width))))) }
+                  onPressed: function(m) { apply(m.x) }
+                  onPositionChanged: function(m) { if (pressed) apply(m.x) }
+                }
+              }
+            }
+          }
+        }
+
+        // 4C. Mini Screen Card (corico.minipantalla)
+        BorderSurface {
+          width: hwGrid.cardW
+          implicitHeight: hwGrid.botRowH
+          height: implicitHeight
+          radius: Style.cornerRadius
+          color: Style.normalFillFor(deck.fg, deck.accent)
+          borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
+
+          Column {
+            id: hwMiniCol
+            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: Style.space(11)
+            spacing: Style.space(8)
+
+            Item {
+              width: parent.width; implicitHeight: hmi1.implicitHeight; height: implicitHeight
+              Text { id: hmi1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg; text: "󰋩 " + deck.strings.t("hw.mini") }
+              Text { anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.accentSolid; text: deck.host.miniFaceLabel }
+            }
+
+            Flow {
+              width: parent.width; spacing: Style.space(5)
+              Repeater {
+                model: ["nucleo", "reloj", "sistema", "pomodoro", "musica", "claude"]
+                Button {
+                  required property string modelData
+                  foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption - 1
+                  bordered: true; selected: deck.host && deck.host.miniFaceName === modelData
+                  horizontalPadding: Style.space(7); verticalPadding: Style.space(4)
+                  text: deck.strings.t("face." + modelData)
+                  onClicked: deck.host.setMiniFace(modelData, false)
+                }
+              }
+              Button {
+                visible: deck.host && deck.host.hasWidget("corico.minipantalla")
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption - 1
+                bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                text: "↗"
+                tooltipText: deck.strings.t("hw.openPanel")
+                onClicked: deck.host.summonBarWidget("corico.minipantalla", deck.win.screenName)
+              }
+            }
+          }
+        }
+
+        // 4D. Monitors & Scenes Card (corico.monitor)
+        BorderSurface {
+          width: hwGrid.cardW
+          implicitHeight: hwGrid.botRowH
+          height: implicitHeight
+          radius: Style.cornerRadius
+          color: Style.normalFillFor(deck.fg, deck.accent)
+          borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
+
+          Column {
+            id: hwMonCol
+            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: Style.space(11)
+            spacing: Style.space(8)
+
+            Item {
+              width: parent.width; implicitHeight: hmo1.implicitHeight; height: implicitHeight
+              Text { id: hmo1; anchors.left: parent.left; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg; text: "󰍹 " + deck.strings.t("hw.monitors") }
+              Text {
+                anchors.right: parent.right; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+                text: deck.strings.t("monitor.count").arg(Commons.I18n.formatNumber((Quickshell.screens || []).length, 0))
+              }
+            }
+
+            // Active displays summary
+            Column {
+              width: parent.width; spacing: Style.space(2)
+              Repeater {
+                model: Quickshell.screens || []
+                Text {
+                  required property var modelData
+                  width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                  font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: deck.dim
+                  text: "● " + modelData.name + " · " + modelData.width + "×" + modelData.height
+                }
+              }
+            }
+
+            Flow {
+              width: parent.width; spacing: Style.space(5)
+              Repeater {
+                model: deck.host ? deck.host.monitorScenes : []
+                Button {
+                  required property string modelData
+                  foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption - 1
+                  bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(4)
+                  text: modelData
+                  onClicked: deck.host.applyMonitorScene(modelData)
+                }
+              }
+              Button {
+                visible: (Quickshell.screens || []).length > 1
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption - 1
+                bordered: true; selected: deck.host.secondaryMinimal
+                horizontalPadding: Style.space(7); verticalPadding: Style.space(4)
+                text: deck.host.secondaryMinimal ? deck.strings.t("ctrl.monSmart") : deck.strings.t("ctrl.monAll")
+                onClicked: deck.host.toggleSecondaryMinimal()
+              }
+              Button {
+                visible: deck.host && deck.host.hasWidget("corico.monitor")
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption - 1
+                bordered: true; horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                text: "↗"
+                tooltipText: deck.strings.t("hw.openPanel")
+                onClicked: deck.host.summonBarWidget("corico.monitor", deck.win.screenName)
+              }
+            }
+          }
+        }
+      }
+
+      // Top Bar Style Selector Card (switch freely between Precision Rail C and Monolith A!)
+      BorderSurface {
+        width: parent.width
+        implicitHeight: barPrefRow.implicitHeight + Style.space(18)
+        height: implicitHeight
+        radius: Style.cornerRadius
+        color: Style.normalFillFor(deck.fg, deck.accent)
+        borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
+
+        Item {
+          id: barPrefRow
+          anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+          anchors.margins: Style.space(10)
+          implicitHeight: Math.max(bpLbl.implicitHeight, bpBtns.implicitHeight)
+          height: implicitHeight
+
+          Column {
+            id: bpLbl
+            anchors.left: parent.left; anchors.right: bpBtns.left; anchors.rightMargin: Style.space(10); anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(2)
+            Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg; text: "󰕰 " + deck.strings.t("bar.styleTitle") }
+            Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: deck.dim; text: deck.strings.t("bar.styleDesc") }
+          }
+
+          Row {
+            id: bpBtns
+            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(6)
+            Button {
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+              bordered: true; selected: !!deck.host && deck.host.barStyle === "rail"
+              horizontalPadding: Style.space(10); verticalPadding: Style.space(5)
+              text: deck.strings.t("bar.styleRail")
+              onClicked: deck.host.setBarStyle("rail")
+            }
+            Button {
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+              bordered: true; selected: !!deck.host && deck.host.barStyle === "monolith"
+              horizontalPadding: Style.space(10); verticalPadding: Style.space(5)
+              text: deck.strings.t("bar.styleMonolith")
+              onClicked: deck.host.setBarStyle("monolith")
+            }
+          }
+        }
+      }
+    }
+
+    // ==================== TAB 5: INTEGRATED COMMAND PALETTE ====================
     Column {
       visible: deck.activeTab === "cmd"
       width: parent.width
-      spacing: Style.spacing.sm
+      spacing: Style.space(8)
 
       BorderSurface {
         width: parent.width
-        implicitHeight: Style.space(42)
+        implicitHeight: Style.space(40)
         height: implicitHeight
         radius: Style.cornerRadius
         color: Qt.rgba(0, 0, 0, 0.28)
         borderSpec: Border.flat(Qt.rgba(deck.fg.r, deck.fg.g, deck.fg.b, 0.55), Math.max(1, Style.spacing.hairline))
 
         Row {
-          anchors.fill: parent
-          anchors.leftMargin: Style.space(14)
-          anchors.rightMargin: Style.space(14)
-          spacing: Style.spacing.sm
+          anchors.fill: parent; anchors.leftMargin: Style.space(12); anchors.rightMargin: Style.space(12); spacing: Style.space(8)
 
           Text {
             anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            font.family: deck.fontFamily
-            font.pixelSize: Style.font.subtitle
-            font.bold: true
-            color: deck.accentSolid
-            text: "⌘"
+            textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.subtitle; font.bold: true
+            color: deck.accentSolid; text: "⌘"
           }
 
           Item {
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(Style.space(80), parent.width - Style.space(32))
+            width: Math.max(Style.space(80), parent.width - Style.space(28))
             height: parent.height
 
             Text {
               visible: cmdInput.text === ""
-              anchors.verticalCenter: parent.verticalCenter
-              anchors.left: parent.left
-              anchors.right: parent.right
-              elide: Text.ElideRight
-              textFormat: Text.PlainText
-              font.family: deck.fontFamily
-              font.pixelSize: Style.font.bodySmall
-              color: deck.dim
-              text: deck.strings.t("cmd.placeholder")
+              anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.right: parent.right
+              elide: Text.ElideRight; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.bodySmall
+              color: deck.dim; text: deck.strings.t("cmd.placeholder")
             }
 
             TextInput {
@@ -1245,8 +1485,7 @@ Item {
               color: deck.fg
               selectionColor: Style.selectedFillFor(deck.fg, deck.accent)
               selectedTextColor: deck.fg
-              font.family: deck.fontFamily
-              font.pixelSize: Style.font.body
+              font.family: deck.fontFamily; font.pixelSize: Style.font.body
               clip: true
               onTextChanged: deck.selectedCmdIdx = 0
               Keys.onEscapePressed: deck.host.collapseAll()
@@ -1268,12 +1507,12 @@ Item {
               }
               Keys.onTabPressed: function(ev) {
                 ev.accepted = true
-                deck.host.activeTab = (ev.modifiers & Qt.ShiftModifier) ? "flow" : "deck"
+                deck.host.activeTab = (ev.modifiers & Qt.ShiftModifier) ? "hw" : "deck"
                 deck.win.focusDismiss()
               }
               Keys.onBacktabPressed: function(ev) {
                 ev.accepted = true
-                deck.host.activeTab = "flow"
+                deck.host.activeTab = "hw"
                 deck.win.focusDismiss()
               }
             }
@@ -1283,7 +1522,7 @@ Item {
 
       Column {
         width: parent.width
-        spacing: Style.space(5)
+        spacing: Style.space(4)
 
         Repeater {
           model: deck.filteredCommands
@@ -1291,7 +1530,7 @@ Item {
             required property var modelData
             required property int index
             width: parent.width
-            implicitHeight: Style.space(40)
+            implicitHeight: Style.space(36)
             height: implicitHeight
             radius: Style.cornerRadius
             color: index === deck.selectedCmdIdx
@@ -1301,31 +1540,25 @@ Item {
             border.color: index === deck.selectedCmdIdx ? deck.accentSolid : deck.track
 
             Item {
-              anchors.fill: parent
-              anchors.leftMargin: Style.space(14)
-              anchors.rightMargin: Style.space(14)
+              anchors.fill: parent; anchors.leftMargin: Style.space(12); anchors.rightMargin: Style.space(12)
               Text {
                 anchors.left: parent.left; anchors.right: cCat.left; anchors.rightMargin: Style.spacing.sm
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight; textFormat: Text.PlainText
-                font.family: deck.fontFamily; font.pixelSize: Style.font.bodySmall; font.bold: index === deck.selectedCmdIdx
-                color: deck.fg
-                text: modelData.label
+                font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: index === deck.selectedCmdIdx
+                color: deck.fg; text: modelData.label
               }
               Text {
                 id: cCat
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption
-                color: deck.dim
+                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
                 text: modelData.cat
               }
             }
 
             MouseArea {
               id: cmdRowMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
+              anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
               onEntered: deck.selectedCmdIdx = index
               onClicked: deck.runCommandEntry(modelData)
             }
@@ -1334,12 +1567,8 @@ Item {
 
         Text {
           visible: deck.filteredCommands.length === 0
-          width: parent.width
-          horizontalAlignment: Text.AlignHCenter
-          textFormat: Text.PlainText
-          font.family: deck.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          color: deck.dim
+          width: parent.width; horizontalAlignment: Text.AlignHCenter
+          textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
           text: deck.strings.t("cmd.noResults")
         }
       }
