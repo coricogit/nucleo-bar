@@ -19,6 +19,17 @@ The centered capsule **is** the entire bar — clicking it smoothly morphs into 
   - **`◎ FLOW`**: Unified Focus Timer (wall-clock synced via `~/.local/state/corico.keyboard/pomodoro.json` across the Detached Satellite Pill, Akko keyboard RGB strips, and USB mini screen), 4 quick Omarchy captures (`Region`, `OCR`, `Video`, `QR`), and a deduplicated live Notifications feed with persistent Clear.
   - **`⌘ CMD`**: Integrated Command Palette to search and run plugins, widgets, workspaces, toggles, captures, Hyprland reload, and timers right from the island.
 
+## What's new in 5.2
+
+- **Theme-tinted modes**: the capsule border, corner reticles and mode tag take the active mode's color from your Omarchy theme (Deep = accent, Gaming = urgent, Call = foreground, Chill = warning). Secondary monitors get a lighter surface and a mode dot.
+- **Native Game Turbo**: no longer depends on `corico.nucleo`. Pick 15, 30 or 60 minutes or "until off" (right-click the Game control or the pill); your previous power profile comes back when it ends, even across shell reloads. The Satellite Pill shows a countdown ring.
+- **Custom modes**: `+ New mode` in the Deck. Pick a name, icon, power profile, DND, stay awake, night warmth and mini-screen face. Right-click one to edit or delete it. Up to 8.
+- **Automatic modes**: Gaming when a Steam game or gamescope window opens, Call when a call app or browser uses the mic (never unmutes it for you), Chill from 22:00 to 06:00. Each one can be switched off, and changing mode by hand overrides it until its trigger ends.
+- **Today in FLOW**: completed focus rounds, time in focus, and time spent in each mode, kept in `~/.local/state/corico.nucleo-bar/today.json`.
+- **Temperature alert**: an Omarchy notification when the GPU stays at or above the threshold (or the CPU 10 °C above it) for 3 minutes, with a one-click switch to Balanced. Thresholds of 80, 85 or 90 °C, or off.
+- **Quick commands in CMD**: `turbo 30`, `turbo off`, `noche 40` / `night 40`, `vol 50`, `foco 45` / `focus 45`.
+- **Inline thresholds**: CPU and GPU readings and micro-sparklines in the rail turn urgent above 85 % / 90 °C (CPU) and 90 % / 80 °C (GPU).
+
 ## Installation (Omarchy)
 
 ```bash

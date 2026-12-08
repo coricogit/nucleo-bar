@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "corico.nucleo-bar",
   "name": "Núcleo Bar",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "author": "corico",
   "license": "MIT",
-  "description": "MONOLITH // OXIDE Unified Command Center bar for Omarchy: switchable Precision Rail & Monolith top bar, magnetic Satellite Pill (REC, Superwhisper, Pomodoro, load), persistent left Media/Audio/Mic/Warmth column, 5-view Command Deck (DECK, PLUGINS, FLOW, HARDWARE, CMD), One-Click Modes, live telemetry sparklines, and bottom hardware dock",
+  "description": "MONOLITH // OXIDE Unified Command Center bar for Omarchy: switchable Precision Rail & Monolith top bar, magnetic Satellite Pill (REC, Superwhisper, Pomodoro, load), persistent left Media/Audio/Mic/Warmth column, 5-view Command Deck (DECK, PLUGINS, FLOW, HARDWARE, CMD), One-Click Modes, live telemetry sparklines, and bottom hardware dock, theme-tinted One-Click & custom Modes with automatic triggers, timed Game Turbo with countdown ring, day stats and sustained temperature alerts",
   "kinds": [
     "bar"
   ],

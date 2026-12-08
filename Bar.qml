@@ -110,12 +110,30 @@ Scope {
             barRoot.barStyle = parsed.barStyle
           if (typeof parsed.notifsClearedAt === "number")
             barRoot.notifsClearedAt = parsed.notifsClearedAt
+          if (Array.isArray(parsed.customModes)) {
+            var cm = []
+            for (var ci = 0; ci < parsed.customModes.length && cm.length < 8; ci++) {
+              var c = barRoot._sanitizeCustomMode(parsed.customModes[ci])
+              if (c) cm.push(c)
+            }
+            barRoot.customModes = cm
+          }
+          if (parsed.autoModes && typeof parsed.autoModes === "object") {
+            var am = Object.assign({}, barRoot.autoModes)
+            for (var ak in am) if (typeof parsed.autoModes[ak] === "boolean") am[ak] = parsed.autoModes[ak]
+            barRoot.autoModes = am
+          }
+          if (typeof parsed.tempAlertC === "number" && barRoot.tempAlertSteps.indexOf(parsed.tempAlertC) >= 0)
+            barRoot.tempAlertC = parsed.tempAlertC
+          barRoot._restoreTurbo(parsed)
         }
       } catch (e) {}
       barRoot.syncWidgetLists()
       notifHistoryFile.reload()
+      barRoot._updateChillHours()
+      autoModeDebounce.restart()
     }
-    onLoadFailed: barRoot.syncWidgetLists()
+    onLoadFailed: { barRoot.syncWidgetLists(); barRoot._updateChillHours(); autoModeDebounce.restart() }
   }
 
   // Serialized preference writer (prevents concurrent os.replace races on rapid toggles)
@@ -144,7 +162,15 @@ Scope {
       pinnedOverrides: pinnedOverrides,
       secondaryMinimal: secondaryMinimal,
       barStyle: barStyle,
-      notifsClearedAt: notifsClearedAt
+      notifsClearedAt: notifsClearedAt,
+      turboOn: turboActive,
+      turboUntil: turboUntil,
+      turboSpanSec: turboSpanSec,
+      turboMinutes: turboMinutes,
+      turboPrevProfile: turboPrevProfile,
+      customModes: customModes,
+      autoModes: autoModes,
+      tempAlertC: tempAlertC
     }, null, 2)
     if (prefsWriter.running) _pendingPrefsPayload = payload
     else _writePrefsNow(payload)
@@ -421,6 +447,7 @@ Scope {
     pomoRound = Math.max(1, round || 1)
     pomoSeconds = Math.max(1, Math.round(sec))
     pomoEndsAt = now + pomoSeconds
+    if (pomoPhase === "focus") _pomoSpanSec = pomoSeconds
     pomoRunning = true
     pomoFinishGrace.stop()
     _syncPomoFile(true, now, pomoEndsAt, pomoPhase, pomoRound)
@@ -498,6 +525,7 @@ Scope {
       var now = Date.now() / 1000
       var left = barRoot.pomoEndsAt > 0 ? Math.max(0, Math.ceil(barRoot.pomoEndsAt - now)) : Math.max(0, barRoot.pomoSeconds - 1)
       barRoot.pomoSeconds = left
+      if (left <= 0) barRoot._countFocusRound()
       if (left <= 0 && !pomoFinishGrace.running) {
         pomoFile.reload()
         pomoFinishGrace.start()
@@ -722,7 +750,6 @@ Scope {
   property bool turboActive: false
   property string activeMode: ""        // "" | "deep" | "gaming" | "call" | "chill"
 
-  readonly property string nucleoScript: home + "/.config/omarchy/plugins/corico.nucleo/nucleo.py"
   readonly property string mouseScript: home + "/.config/omarchy/plugins/corico.mouse/mousectl.py"
   readonly property string kbScript: home + "/.config/omarchy/plugins/corico.keyboard/kbctl.py"
   readonly property string monitorScript: home + "/.config/omarchy/plugins/corico.monitor/displayctl.py"
@@ -753,10 +780,103 @@ Scope {
     setPowerProfile(next)
   }
 
+  // ---------- Game Turbo (native): performance for turboMinutes (0 = until switched off), then restore ----------
+  readonly property var turboDurations: [15, 30, 60, 0]
+  property int turboMinutes: 60
+  property double turboUntil: 0          // epoch seconds; 0 while active = no time limit
+  property int turboSpanSec: 0
+  property int turboSecondsLeft: 0
+  property string turboPrevProfile: ""
+  readonly property real turboFrac: !turboActive ? 0
+    : (turboUntil > 0 && turboSpanSec > 0 ? Math.max(0, Math.min(1, turboSecondsLeft / turboSpanSec)) : 1)
+
+  function _validProfile(p) {
+    return p === "performance" || p === "balanced" || p === "power-saver"
+  }
+  function turboDurationLabel(m) {
+    return m > 0 ? barStrings.t("turbo.minutes").arg(Commons.I18n.formatNumber(m, 0)) : barStrings.t("turbo.untilOff")
+  }
+  function _tickTurbo() {
+    turboSecondsLeft = turboActive && turboUntil > 0 ? Math.max(0, Math.round(turboUntil - Date.now() / 1000)) : 0
+  }
+
   function setTurboMode(on) {
-    turboActive = !!on
-    Quickshell.execDetached(["python3", "-B", nucleoScript, "turbo", on ? "60" : "0"])
-    if (on) setPowerProfile("performance")
+    if (on) {
+      if (!turboActive && powerProfile !== "performance") turboPrevProfile = powerProfile
+      turboSpanSec = turboMinutes * 60
+      turboUntil = turboMinutes > 0 ? Math.round(Date.now() / 1000) + turboSpanSec : 0
+      turboActive = true
+      setPowerProfile("performance")
+    } else {
+      var prev = turboPrevProfile
+      turboActive = false
+      turboUntil = 0
+      turboSpanSec = 0
+      turboPrevProfile = ""
+      if (_validProfile(prev) && powerProfile === "performance") setPowerProfile(prev)
+    }
+    _tickTurbo()
+    turboExpiry.arm()
+    savePrefs()
+  }
+
+  function setTurboMinutes(mins) {
+    var m = Math.max(0, Math.min(240, Math.round(Number(mins) || 0)))
+    turboMinutes = m
+    if (turboActive) {
+      turboSpanSec = m * 60
+      turboUntil = m > 0 ? Math.round(Date.now() / 1000) + turboSpanSec : 0
+      _tickTurbo()
+      turboExpiry.arm()
+    }
+    savePrefs()
+  }
+  function cycleTurboMinutes() {
+    var i = turboDurations.indexOf(turboMinutes)
+    setTurboMinutes(turboDurations[(i + 1) % turboDurations.length])
+    triggerFlash("󰊗", barStrings.t("turbo.duration").arg(turboDurationLabel(turboMinutes)), false, 1400)
+  }
+
+  function _restoreTurbo(parsed) {
+    if (typeof parsed.turboMinutes === "number" && turboDurations.indexOf(parsed.turboMinutes) >= 0)
+      turboMinutes = parsed.turboMinutes
+    var u = Number(parsed.turboUntil) || 0
+    var on = typeof parsed.turboOn === "boolean" ? parsed.turboOn : u > 0
+    turboPrevProfile = _validProfile(parsed.turboPrevProfile) ? String(parsed.turboPrevProfile) : ""
+    turboSpanSec = Math.max(0, Number(parsed.turboSpanSec) || turboMinutes * 60)
+    if (!on) return
+    turboActive = true
+    if (u === 0 || u > Date.now() / 1000) {
+      turboUntil = u
+      _tickTurbo()
+      turboExpiry.arm()
+    } else {
+      setTurboMode(false)     // expired while the bar was down: restore now
+    }
+  }
+
+  Timer {
+    id: turboExpiry
+    repeat: false
+    function arm() {
+      stop()
+      if (!barRoot.turboActive || barRoot.turboUntil <= 0) return
+      interval = Math.max(1000, Math.min(2147483647, barRoot.turboUntil * 1000 - Date.now()))
+      start()
+    }
+    onTriggered: {
+      if (!barRoot.turboActive) return
+      if (Date.now() / 1000 < barRoot.turboUntil - 1) { arm(); return }
+      if (barRoot.activeMode === "gaming") barRoot.applyMode("", true)
+      else barRoot.setTurboMode(false)
+      barRoot.triggerFlash("󰊗", barStrings.t("flash.gameOff"), false, 1600)
+    }
+  }
+  Timer {
+    interval: 1000
+    repeat: true
+    running: barRoot.turboActive && barRoot.turboUntil > 0 && !barRoot.userHidden
+    onTriggered: barRoot._tickTurbo()
   }
 
   function toggleTurboMode() {
@@ -764,22 +884,124 @@ Scope {
     triggerFlash("󰊗", turboActive ? barStrings.t("flash.gameOn") : barStrings.t("flash.gameOff"), false, 1600)
   }
 
-  function applyMode(modeId) {
+  // ---------- Modes: built-in + custom, theme-tinted ----------
+  readonly property var builtinModes: ["deep", "gaming", "call", "chill"]
+  readonly property var miniFaces: ["reloj", "sistema", "claude", "claudito", "musica", "pomodoro", "mundo", "raton", "nucleo"]
+  property var customModes: []          // [{ id, name, glyph, profile, dnd, awake, warmth, face }]
+  property var _modeOwned: ({ dnd: false, awake: false })
+
+  function isCustomMode(id) { return String(id || "").indexOf("custom:") === 0 }
+  function customModeById(id) {
+    for (var i = 0; i < customModes.length; i++) if (customModes[i].id === id) return customModes[i]
+    return null
+  }
+  function modeExists(id) { return builtinModes.indexOf(id) >= 0 || !!customModeById(id) }
+  // Each mode borrows one of the theme's semantic colors, so the bar follows any Omarchy theme.
+  function modeColor(id) {
+    if (id === "gaming") return Commons.Color.urgent
+    if (id === "chill") return Commons.Color.warning
+    if (id === "call") return Commons.Color.foreground
+    return Commons.Color.accent
+  }
+  function modeGlyph(id) {
+    if (id === "deep") return "󰔟"
+    if (id === "gaming") return "󰊗"
+    if (id === "call") return "󰍬"
+    if (id === "chill") return "󰔎"
+    var c = customModeById(id)
+    return c && c.glyph ? c.glyph : "◈"
+  }
+  function modeName(id) {
+    if (!id) return barStrings.t("mode.standard")
+    if (builtinModes.indexOf(id) >= 0) return barStrings.t("mode." + id)
+    var c = customModeById(id)
+    return c ? c.name : barStrings.t("mode.standard")
+  }
+
+  function _sanitizeCustomMode(d) {
+    if (!d || typeof d !== "object") return null
+    var name = String(d.name || "").replace(/[\r\n\t]/g, " ").trim().slice(0, 24)
+    if (!name) return null
+    var glyphs = ["◈", "󰕾", "󰎆", "󰈹", "󰠮", "󰄛", "󰖔", "󰋑"]
+    return {
+      id: isCustomMode(d.id) ? String(d.id).slice(0, 40) : ("custom:" + Date.now().toString(36)),
+      name: name,
+      glyph: glyphs.indexOf(d.glyph) >= 0 ? d.glyph : "◈",
+      profile: _validProfile(d.profile) ? d.profile : "",
+      dnd: d.dnd === true,
+      awake: d.awake === true,
+      warmth: typeof d.warmth === "number" && d.warmth >= 0 ? Math.max(0, Math.min(100, Math.round(d.warmth))) : -1,
+      face: miniFaces.indexOf(d.face) >= 0 ? d.face : ""
+    }
+  }
+  function saveCustomMode(def) {
+    var c = _sanitizeCustomMode(def)
+    if (!c) return ""
+    var next = []
+    var replaced = false
+    for (var i = 0; i < customModes.length; i++) {
+      if (customModes[i].id === c.id) { next.push(c); replaced = true }
+      else next.push(customModes[i])
+    }
+    if (!replaced) {
+      if (next.length >= 8) return ""
+      next.push(c)
+    }
+    customModes = next
+    savePrefs()
+    triggerFlash(c.glyph, barStrings.t("mode.saved").arg(c.name), false, 1400)
+    return c.id
+  }
+  function deleteCustomMode(id) {
+    if (activeMode === id) applyMode("", true)
+    customModes = customModes.filter(function(c) { return c.id !== id })
+    savePrefs()
+  }
+
+  function _ownDnd() {
+    if (dndActive) return
+    dndActive = true
+    Quickshell.execDetached(["omarchy-toggle-notification-silencing"])
+    _modeOwned.dnd = true
+  }
+  function _ownAwake() {
+    if (stayAwakeActive) return
+    stayAwakeActive = true
+    Quickshell.execDetached(["omarchy-toggle-idle"])
+    _modeOwned.awake = true
+  }
+  // Undo only what the leaving mode switched on itself.
+  function _leaveMode(m) {
+    if (!m) return
+    var c = isCustomMode(m) ? customModeById(m) : null
+    if ((m === "gaming" || (c && c.profile === "performance")) && turboActive) setTurboMode(false)
+    if (_modeOwned.dnd && dndActive) {
+      dndActive = false
+      Quickshell.execDetached(["omarchy-toggle-notification-silencing"])
+    }
+    if (_modeOwned.awake && stayAwakeActive) {
+      stayAwakeActive = false
+      Quickshell.execDetached(["omarchy-toggle-idle"])
+    }
+    _modeOwned = ({ dnd: false, awake: false })
+  }
+
+  function applyMode(modeId, silent) {
     var m = String(modeId || "")
-    if (activeMode === m) {
+    if (m !== "" && !modeExists(m)) return
+    var prev = activeMode
+    if (m === "" || prev === m) {
+      _leaveMode(prev)
       activeMode = ""
-      if (m === "gaming" && turboActive) setTurboMode(false)
-      if (m === "deep" && dndActive) toggleDnd()
-      triggerFlash("◈", barStrings.t("mode.standard"), false, 1500)
+      if (!silent) triggerFlash("◈", barStrings.t("mode.standard"), false, 1500)
+      controlSyncDelay.restart()
       return
     }
+    _leaveMode(prev)
     activeMode = m
     if (m === "deep") {
       if (!pomoRunning) _startPomoDuration(25 * 60, "focus", 1)
-      if (!dndActive) {
-        dndActive = true
-        Quickshell.execDetached(["omarchy-toggle-notification-silencing"])
-      }
+      _ownDnd()
       if (turboActive) setTurboMode(false)
       setPowerProfile("balanced")
       setMiniFace("pomodoro", true)
@@ -787,19 +1009,13 @@ Scope {
     } else if (m === "gaming") {
       if (pomoRunning) resetPomo()
       setTurboMode(true)
-      if (!stayAwakeActive) {
-        stayAwakeActive = true
-        Quickshell.execDetached(["omarchy-toggle-idle"])
-      }
+      _ownAwake()
       if (nightLightActive || nightTempK < 6350) setNightWarmthPct(0)
       setMiniFace("nucleo", true)
       triggerFlash("󰊗", barStrings.t("mode.gamingActive"), false, 2000)
     } else if (m === "call") {
-      if (micMuted) toggleMicMute()
-      if (!dndActive) {
-        dndActive = true
-        Quickshell.execDetached(["omarchy-toggle-notification-silencing"])
-      }
+      if (micMuted && !_autoApplying) toggleMicMute()   // never unmute on an automatic switch
+      _ownDnd()
       triggerFlash("󰍬", barStrings.t("mode.callActive"), false, 2000)
     } else if (m === "chill") {
       if (turboActive) setTurboMode(false)
@@ -807,8 +1023,267 @@ Scope {
       setNightWarmthPct(78) // ~3600K warm night
       setKbThemeSync(true)
       triggerFlash("󰔎", barStrings.t("mode.chillActive"), false, 2000)
+    } else {
+      var c = customModeById(m)
+      if (c.profile === "performance") setTurboMode(true)
+      else if (c.profile !== "") {
+        if (turboActive) setTurboMode(false)
+        setPowerProfile(c.profile)
+      }
+      if (c.dnd) _ownDnd()
+      if (c.awake) _ownAwake()
+      if (c.warmth >= 0) setNightWarmthPct(c.warmth)
+      if (c.face) setMiniFace(c.face, true)
+      triggerFlash(c.glyph, barStrings.t("mode.customActive").arg(c.name), false, 2000)
     }
     controlSyncDelay.restart()
+  }
+
+  // ---------- Automatic modes (event-driven: Hyprland windows, PipeWire streams, a clock edge) ----------
+  property var autoModes: ({ gaming: true, call: true, chill: false })
+  readonly property int chillHour: 22
+  property string autoModeSource: ""     // the mode an automatic rule switched on
+  property string _autoSuppressed: ""    // a rule the user overrode; quiet until its trigger ends
+  property bool chillHours: false
+  property bool _autoApplying: false
+
+  readonly property bool gameWindowOpen: {
+    var tl = Hyprland.toplevels ? Hyprland.toplevels.values : []
+    for (var i = 0; i < tl.length; i++) {
+      var t = tl[i]
+      if (!t) continue
+      var app = t.wayland && t.wayland.appId ? String(t.wayland.appId)
+        : (t.lastIpcObject && t.lastIpcObject.class ? String(t.lastIpcObject.class) : "")
+      if (/^(steam_app_\d+|gamescope)$/i.test(app)) return true
+    }
+    return false
+  }
+  readonly property bool callMicActive: {
+    var nodes = Pipewire.nodes ? Pipewire.nodes.values : []
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i]
+      if (!n || !n.isStream || n.isSink !== false) continue
+      var p = n.ready && n.properties ? n.properties : ({})
+      var app = String(p["application.name"] || p["application.process.binary"] || n.name || "")
+      if (/discord|vesktop|webcord|armcord|zoom|teams|slack|signal|telegram|skype|element|jitsi|chrom|firefox|brave|zen/i.test(app)) return true
+    }
+    return false
+  }
+
+  function setAutoMode(key, on) {
+    if (!(key in autoModes)) return
+    var next = Object.assign({}, autoModes)
+    next[key] = !!on
+    autoModes = next
+    savePrefs()
+    autoModeDebounce.restart()
+  }
+
+  function _evalAutoModes() {
+    var want = ""
+    if (autoModes.gaming && gameWindowOpen) want = "gaming"
+    else if (autoModes.call && callMicActive) want = "call"
+    else if (autoModes.chill && chillHours) want = "chill"
+    if (_autoSuppressed !== "" && _autoSuppressed !== want) _autoSuppressed = ""
+    if (autoModeSource !== "" && activeMode !== autoModeSource) {
+      _autoSuppressed = autoModeSource       // the user changed mode by hand: respect it
+      autoModeSource = ""
+    }
+    if (want === autoModeSource || want === _autoSuppressed) return
+    if (want === "") {
+      var src = autoModeSource
+      autoModeSource = ""
+      if (src !== "" && activeMode === src) applyMode("")
+      return
+    }
+    if (activeMode === "" || activeMode === autoModeSource) {
+      autoModeSource = want
+      _autoApplying = true
+      applyMode(want)
+      _autoApplying = false
+    }
+  }
+  Timer { id: autoModeDebounce; interval: 1500; onTriggered: barRoot._evalAutoModes() }
+  onGameWindowOpenChanged: autoModeDebounce.restart()
+  onCallMicActiveChanged: autoModeDebounce.restart()
+  onChillHoursChanged: autoModeDebounce.restart()
+
+  function _updateChillHours() {
+    var d = new Date()
+    var h = d.getHours()
+    chillHours = h >= chillHour || h < 6
+    var next = new Date(d)
+    next.setSeconds(0, 0)
+    next.setMinutes(0)
+    if (h < 6) next.setHours(6)
+    else if (h < chillHour) next.setHours(chillHour)
+    else { next.setDate(next.getDate() + 1); next.setHours(6) }
+    chillClock.interval = Math.max(60000, Math.min(2147483647, next.getTime() - d.getTime() + 1000))
+    chillClock.restart()
+  }
+  Timer { id: chillClock; repeat: false; onTriggered: barRoot._updateChillHours() }
+
+  // ---------- Today in FLOW: focus rounds + time spent per mode ----------
+  readonly property string statsPath: stateDir + "/today.json"
+  property string statsDay: ""
+  property int statsPomos: 0
+  property int statsFocusSec: 0
+  property var statsModeSec: ({})
+  property double _modeSince: Date.now() / 1000
+  property string _modeTracked: ""
+  property double statsClock: Date.now() / 1000
+  property double _countedPomoEnd: 0
+  property int _pomoSpanSec: 25 * 60
+
+  function _dayKey() {
+    var d = new Date()
+    var m = d.getMonth() + 1
+    var dd = d.getDate()
+    return d.getFullYear() + "-" + (m < 10 ? "0" : "") + m + "-" + (dd < 10 ? "0" : "") + dd
+  }
+  function _rollStats() {
+    var k = _dayKey()
+    if (statsDay === k) return
+    statsDay = k
+    statsPomos = 0
+    statsFocusSec = 0
+    statsModeSec = ({})
+    _modeSince = Date.now() / 1000
+  }
+  function _accumMode() {
+    _rollStats()
+    var now = Date.now() / 1000
+    var seg = Math.max(0, Math.min(now - _modeSince, 6 * 3600))
+    var key = _modeTracked || "std"
+    var next = Object.assign({}, statsModeSec)
+    next[key] = Math.round((Number(next[key]) || 0) + seg)
+    statsModeSec = next
+    _modeSince = now
+  }
+  function modeSecondsToday(key) {
+    var base = Number(statsModeSec[key]) || 0
+    if ((_modeTracked || "std") === key) base += Math.max(0, statsClock - _modeSince)
+    return base
+  }
+  readonly property var todayModeBreakdown: {
+    var _c = statsClock
+    var keys = ["std"].concat(builtinModes)
+    for (var i = 0; i < customModes.length; i++) keys.push(customModes[i].id)
+    var rows = []
+    var total = 0
+    for (var j = 0; j < keys.length; j++) {
+      var sec = modeSecondsToday(keys[j])
+      if (sec < 60) continue
+      rows.push({ id: keys[j], sec: sec })
+      total += sec
+    }
+    for (var r = 0; r < rows.length; r++) rows[r].frac = total > 0 ? rows[r].sec / total : 0
+    return rows
+  }
+  function _countFocusRound() {
+    if (pomoPhase !== "focus" || pomoEndsAt <= 0 || _countedPomoEnd === pomoEndsAt) return
+    _countedPomoEnd = pomoEndsAt
+    _rollStats()
+    statsPomos += 1
+    statsFocusSec += _pomoSpanSec
+    _saveStats()
+  }
+  onActiveModeChanged: {
+    _accumMode()
+    _modeTracked = activeMode
+    _saveStats()
+    autoModeDebounce.restart()
+  }
+
+  FileView {
+    id: statsFile
+    path: barRoot.statsPath
+    printErrors: false
+    onLoaded: {
+      try {
+        var d = JSON.parse(text() || "{}")
+        if (d && d.day === barRoot._dayKey()) {
+          barRoot.statsDay = d.day
+          barRoot.statsPomos = Math.max(0, Math.round(Number(d.pomos) || 0))
+          barRoot.statsFocusSec = Math.max(0, Math.round(Number(d.focusSec) || 0))
+          var ms = ({})
+          if (d.modeSec && typeof d.modeSec === "object")
+            for (var k in d.modeSec) if (typeof d.modeSec[k] === "number") ms[String(k).slice(0, 40)] = Math.max(0, d.modeSec[k])
+          barRoot.statsModeSec = ms
+        }
+      } catch (e) {}
+      barRoot._rollStats()
+    }
+    onLoadFailed: barRoot._rollStats()
+  }
+  property string _pendingStatsPayload: ""
+  Process {
+    id: statsWriter
+    onExited: {
+      if (barRoot._pendingStatsPayload !== "") {
+        var p = barRoot._pendingStatsPayload
+        barRoot._pendingStatsPayload = ""
+        barRoot._writeStatsNow(p)
+      }
+    }
+  }
+  function _writeStatsNow(payload) {
+    statsWriter.command = [
+      "python3", "-B", "-c",
+      "import os, sys, tempfile; p = sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); "
+      + "fd, tmp = tempfile.mkstemp(dir=os.path.dirname(p)); os.write(fd, sys.argv[2].encode()); os.close(fd); os.replace(tmp, p)",
+      statsPath, payload
+    ]
+    statsWriter.running = true
+  }
+  function _saveStats() {
+    if (!statsDay) return
+    var payload = JSON.stringify({ day: statsDay, pomos: statsPomos, focusSec: statsFocusSec, modeSec: statsModeSec })
+    if (statsWriter.running) _pendingStatsPayload = payload
+    else _writeStatsNow(payload)
+  }
+  Timer {
+    interval: 300000
+    repeat: true
+    running: !barRoot.userHidden
+    onTriggered: { barRoot._accumMode(); barRoot._saveStats() }
+  }
+  Timer {
+    interval: 15000
+    repeat: true
+    triggeredOnStart: true
+    running: barRoot.expandedScreen !== "" && barRoot.activeTab === "flow"
+    onTriggered: { barRoot._rollStats(); barRoot.statsClock = Date.now() / 1000 }
+  }
+
+  // ---------- Sustained temperature alert ----------
+  readonly property var tempAlertSteps: [80, 85, 90, 0]
+  property int tempAlertC: 85            // GPU threshold; CPU uses +10 °C; 0 = off
+  property double _hotSince: 0
+  property double _tempSnoozeUntil: 0
+  property int _slowGpuTick: 0
+
+  function setTempAlert(c) {
+    tempAlertC = tempAlertSteps.indexOf(c) >= 0 ? c : 85
+    _hotSince = 0
+    savePrefs()
+  }
+  function _checkTemps() {
+    if (tempAlertC <= 0) { _hotSince = 0; return }
+    var gpuHot = gpuPct >= 0 && gpuTempC >= tempAlertC
+    var cpuHot = cpuTempC >= tempAlertC + 10
+    var now = Date.now() / 1000
+    if (!gpuHot && !cpuHot) { _hotSince = 0; return }
+    if (_hotSince === 0) { _hotSince = now; return }
+    if (now - _hotSince < 180 || now < _tempSnoozeUntil) return
+    _tempSnoozeUntil = now + 3600
+    var which = gpuHot ? "GPU" : "CPU"
+    var temp = gpuHot ? gpuTempC : cpuTempC
+    var head = barStrings.t("temp.alert").arg(which).arg(Commons.I18n.formatNumber(temp, 0))
+    triggerFlash("󰔐", head, true, 3500)
+    var args = ["omarchy-notification-send", "--app-name", "Núcleo Bar", "-g", "󰔐", "-u", "critical", head, barStrings.t("temp.alertBody")]
+    if (powerProfile === "performance") args = args.concat(["--action", barStrings.t("temp.toBalanced"), "powerprofilesctl", "set", "balanced"])
+    Quickshell.execDetached(args)
   }
 
   // ---------- Superwhisper Live Event Stream (zero polling; drives Satellite Pill + Deck card) ----------
@@ -900,68 +1375,11 @@ Scope {
     recentNotifications = []
   }
 
-  // ---------- Shared Telemetry (consumes corico.nucleo/reading.json when active; zero duplicate nvidia-smi!) ----------
-  property var nucleoReading: null
-  property double nucleoReadingAt: 0
-  function hasFreshNucleo() {
-    return !!nucleoReading && (Date.now() / 1000 - nucleoReadingAt) <= 15
-  }
-
   function _formatNetBps(bps) {
     if (bps >= 1024 * 1024) return (bps / (1024 * 1024)).toFixed(1) + " MB/s"
     return Math.round(bps / 1024) + " KB/s"
   }
 
-  function ingestNucleoReading(rawText) {
-    var s = String(rawText || "").trim()
-    if (!s) return
-    try {
-      var r = JSON.parse(s)
-      if (!r || typeof r !== "object" || typeof r.cpu !== "number") return
-      var ts = Number(r.t) || (Date.now() / 1000)
-      if ((Date.now() / 1000) - ts > 30) return
-      nucleoReading = r
-      nucleoReadingAt = ts
-      cpuPct = Math.max(0, Math.min(100, Math.round(r.cpu)))
-      if (typeof r.cpuTemp === "number" && r.cpuTemp > 0) cpuTempC = Math.round(r.cpuTemp)
-      if (r.ram && typeof r.ram === "object") {
-        if (typeof r.ram.pct === "number") ramPct = Math.max(0, Math.min(100, Math.round(r.ram.pct)))
-        if (typeof r.ram.used === "number") ramUsedText = (r.ram.used / (1024 * 1024 * 1024)).toFixed(1) + "G"
-      }
-      if (r.gpu && typeof r.gpu === "object" && typeof r.gpu.util === "number") {
-        gpuPct = Math.max(0, Math.min(100, Math.round(r.gpu.util)))
-        if (typeof r.gpu.temp === "number") gpuTempC = Math.max(0, Math.round(r.gpu.temp))
-      } else {
-        gpuPct = -1
-      }
-      if (r.net && typeof r.net === "object") {
-        var bps = Math.max(0, (Number(r.net.down) || 0) + (Number(r.net.up) || 0))
-        netSpeedText = _formatNetBps(bps)
-        netActivityFrac = bps < 1024 ? 0.04 : Math.max(0.06, Math.min(1.0, Math.log(1 + bps / 1024) / Math.log(32000)))
-      }
-      if (r.powerProfile && (r.powerProfile === "performance" || r.powerProfile === "balanced" || r.powerProfile === "power-saver")) {
-        powerProfile = String(r.powerProfile)
-      }
-      turboActive = !!(r.turboUntil && Number(r.turboUntil) > (Date.now() / 1000))
-      _pushSparkSamples()
-    } catch (e) {}
-  }
-
-  FileView {
-    id: nucleoDirWatch
-    path: barRoot.runtimeRoot + "/corico.nucleo"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: nucleoReadingFile.reload()
-  }
-  FileView {
-    id: nucleoReadingFile
-    path: barRoot.runtimeRoot + "/corico.nucleo/reading.json"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: barRoot.ingestNucleoReading(text())
-  }
 
   // ---------- Zero-subprocess Live Plugin Card State Watchers ----------
   property var _clauditoView: null
@@ -1299,7 +1717,6 @@ Scope {
   }
 
   function sampleSystem() {
-    if (hasFreshNucleo()) return
     statFile.reload()
     var st = statFile.text()
     if (st) {
@@ -1369,8 +1786,11 @@ Scope {
     }
 
     // Keep polling GPU while expanded OR while GPU alert pill is active (prevents stuck red GPU pill!)
-    if (_gpuAvailable && (expandedScreen !== "" || gpuPct >= 85) && !gpuProbe.running) gpuProbe.running = true
+    _slowGpuTick = (_slowGpuTick + 1) % 12      // ~30 s while collapsed, for the temperature alert
+    var wantGpu = expandedScreen !== "" || gpuPct >= 85 || (tempAlertC > 0 && _slowGpuTick === 0)
+    if (_gpuAvailable && wantGpu && !gpuProbe.running) gpuProbe.running = true
     _pushSparkSamples()
+    _checkTemps()
   }
 
   Timer {
@@ -1569,25 +1989,6 @@ Scope {
   function pluginLiveSubtitle(id, fallbackDesc) {
     var k = String(id || "").toLowerCase()
     var now = Date.now() / 1000
-    if (k === "corico.nucleo") {
-      if (hasFreshNucleo() && nucleoReading) {
-        if (nucleoReading.live && typeof nucleoReading.live.seconds === "number")
-          return "● " + barStrings.t("live.live").arg(_fmtMinSec(nucleoReading.live.seconds))
-        if (Array.isArray(nucleoReading.over) && nucleoReading.over.length > 0) {
-          var ov = nucleoReading.over[0]
-          return "⚠ " + String(ov.key || "").toUpperCase() + " " + Commons.I18n.formatNumber(ov.value, 0)
-        }
-        if (nucleoReading.dndUntil && nucleoReading.dndUntil > now)
-          return barStrings.t("live.quiet").arg(Commons.I18n.formatNumber(Math.max(1, Math.ceil((nucleoReading.dndUntil - now) / 60)), 0))
-        if (nucleoReading.turboUntil && nucleoReading.turboUntil > now)
-          return barStrings.t("live.turbo").arg(Commons.I18n.formatNumber(Math.max(1, Math.ceil((nucleoReading.turboUntil - now) / 60)), 0))
-        var prof = nucleoReading.powerProfile ? (" · " + String(nucleoReading.powerProfile)) : ""
-        return barStrings.t("cpu") + " " + Commons.I18n.formatNumber(cpuPct, 0) + "%"
-          + (cpuTempC > 0 ? (" · " + Commons.I18n.formatNumber(cpuTempC, 0) + "°C") : "") + prof
-      }
-      return barStrings.t("cpu") + " " + Commons.I18n.formatNumber(cpuPct, 0) + "%"
-        + (cpuTempC > 0 ? (" · " + Commons.I18n.formatNumber(cpuTempC, 0) + "°C") : "")
-    }
     if (k === "corico.claudito") {
       var parts = []
       if (_clauditoView && _clauditoView.mode === "waiting") {
@@ -1660,11 +2061,10 @@ Scope {
       refreshVolume()
       refreshControlStates()
       sampleSystem()
-      if (!hasFreshNucleo() && !powerProbe.running) powerProbe.running = true
+      if (!powerProbe.running) powerProbe.running = true
       notifHistoryFile.reload()
       clipboardHistoryFile.reload()
       pomoFile.reload()
-      nucleoReadingFile.reload()
       clauditoViewFile.reload()
       clauditoStatusFile.reload()
       mouseBattWatch.reload()

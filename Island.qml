@@ -88,6 +88,11 @@ PanelWindow {
   readonly property color hot: Commons.Color.urgent.hslSaturation > 0.15 ? Commons.Color.urgent : "#e5484d"
   readonly property color warm: "#e5a93c"
   readonly property string fontFamily: (host && host.fontFamily) || Style.font.family
+  // Active mode color, taken from the theme's semantic palette (accent/urgent/warning/foreground)
+  readonly property bool modeOn: !!host && host.activeMode !== ""
+  readonly property color modeTint: modeOn ? host.modeColor(host.activeMode) : accentSolid
+  readonly property bool cpuHot: !!host && (host.cpuPct >= 85 || host.cpuTempC >= 90)
+  readonly property bool gpuHot: !!host && host.gpuPct >= 0 && (host.gpuPct >= 90 || host.gpuTempC >= 80)
 
   // ---------- Omarchy per-monitor Workspaces ----------
   readonly property int wsSlots: 10
@@ -325,6 +330,7 @@ PanelWindow {
     if (host.recordingActive) return "rec"
     if (host.voiceActive) return "voice"
     if (host.pomoRunning) return "timer"
+    if (host.turboActive) return "turbo"
     if (highLoadAlert) return "load"
     return ""
   }
@@ -349,7 +355,8 @@ PanelWindow {
     if (host.activeMode === "gaming") return "GAME"
     if (host.activeMode === "call") return "CALL"
     if (host.activeMode === "chill") return "CHILL"
-    return "SYS//05"
+    var nm = host.modeName(host.activeMode)
+    return nm ? nm.toUpperCase().slice(0, 8) : "SYS//05"
   }
 
   readonly property string powerPillText: {
@@ -364,7 +371,9 @@ PanelWindow {
   readonly property bool isGlassyBar: barBgMode === "glassy"
   readonly property color compactBarFill: isTransparentBar
     ? "transparent"
-    : (isGlassyBar ? Qt.rgba(bg.r, bg.g, bg.b, 0.44) : Qt.rgba(bg.r, bg.g, bg.b, 1.0))
+    : (isGlassyBar
+        ? Qt.rgba(bg.r, bg.g, bg.b, isFullIsland ? 0.44 : 0.30)
+        : Qt.rgba(bg.r, bg.g, bg.b, isFullIsland ? 1.0 : 0.82))
   readonly property color satelliteFill: isTransparentBar
     ? Qt.rgba(bg.r, bg.g, bg.b, 0.78)
     : (isGlassyBar ? Qt.rgba(bg.r, bg.g, bg.b, 0.48) : Qt.rgba(bg.r, bg.g, bg.b, 1.0))
@@ -501,6 +510,8 @@ PanelWindow {
       borderSpec: Border.flat(
         alertBorder
           ? Qt.rgba(win.hot.r, win.hot.g, win.hot.b, 0.88)
+          : win.modeOn
+          ? Qt.rgba(win.modeTint.r, win.modeTint.g, win.modeTint.b, islandHover.hovered ? 0.85 : 0.6)
           : (win.isTransparentBar
               ? (islandHover.hovered ? Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.36) : "transparent")
               : (win.isGlassyBar
@@ -518,7 +529,8 @@ PanelWindow {
         LayoutMirroring.enabled: false
         LayoutMirroring.childrenInherit: true
 
-        readonly property color reticleColor: island.alertBorder ? win.hot : win.accentSolid
+        readonly property color reticleColor: island.alertBorder ? win.hot : win.modeTint
+        Behavior on reticleColor { ColorAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
         readonly property real reticleOpacity: island.alertBorder
           ? 0.95
           : (win.isTransparentBar
@@ -672,9 +684,9 @@ PanelWindow {
             width: sysTagTxt.implicitWidth + Style.space(10)
             height: Math.max(Style.space(19), win.compactH - Style.space(10))
             radius: Style.cornerRadius
-            color: win.host && win.host.activeMode ? Style.selectedFillFor(win.fg, win.accent) : Qt.rgba(win.accentSolid.r, win.accentSolid.g, win.accentSolid.b, 0.14)
+            color: Qt.rgba(win.modeTint.r, win.modeTint.g, win.modeTint.b, win.modeOn ? 0.2 : 0.14)
             border.width: Math.max(1, Style.spacing.hairline)
-            border.color: Qt.rgba(win.accentSolid.r, win.accentSolid.g, win.accentSolid.b, 0.45)
+            border.color: Qt.rgba(win.modeTint.r, win.modeTint.g, win.modeTint.b, win.modeOn ? 0.7 : 0.45)
 
             Text {
               id: sysTagTxt
@@ -683,9 +695,17 @@ PanelWindow {
               font.family: win.fontFamily
               font.pixelSize: Style.font.caption - 1
               font.bold: true
-              color: win.accentSolid
-              text: win.sysBadgeText
+              color: win.modeTint
+              text: (win.host && win.host.autoModeSource !== "" && win.host.autoModeSource === win.host.activeMode ? "A·" : "") + win.sysBadgeText
             }
+          }
+
+          Rectangle {
+            visible: !win.isFullIsland && win.modeOn
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(7); height: width
+            radius: Style.cornerRadius > 0 ? width / 2 : 0
+            color: win.modeTint
           }
 
           Row {
@@ -841,16 +861,32 @@ PanelWindow {
             Text {
               anchors.verticalCenter: parent.verticalCenter
               textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption
-              color: win.host && win.host.cpuPct >= 85 ? win.hot : win.dim
+              color: win.cpuHot ? win.hot : win.dim
               text: "CPU " + Commons.I18n.formatNumber(win.host ? win.host.cpuPct : 0, 0) + "%"
                 + (win.host && win.host.cpuTempC > 0 ? (" " + Commons.I18n.formatNumber(win.host.cpuTempC, 0) + "°") : "")
+            }
+            Sparkline {
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(30); height: Style.space(12)
+              samples: win.host ? win.host.cpuHistory : []
+              strokeColor: win.cpuHot ? win.hot : win.dim
+              fillColor: "transparent"
             }
             Text {
               visible: !!win.host && win.host.gpuPct >= 0
               anchors.verticalCenter: parent.verticalCenter
               textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption
-              color: win.host && win.host.gpuPct >= 90 ? win.hot : win.dim
-              text: "· GPU " + Commons.I18n.formatNumber(win.host ? Math.max(0, win.host.gpuPct) : 0, 0) + "%"
+              color: win.gpuHot ? win.hot : win.dim
+              text: "GPU " + Commons.I18n.formatNumber(win.host ? Math.max(0, win.host.gpuPct) : 0, 0) + "%"
+                + (win.host && win.host.gpuTempC > 0 ? (" " + Commons.I18n.formatNumber(win.host.gpuTempC, 0) + "°") : "")
+            }
+            Sparkline {
+              visible: !!win.host && win.host.gpuPct >= 0
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(30); height: Style.space(12)
+              samples: win.host ? win.host.gpuHistory : []
+              strokeColor: win.gpuHot ? win.hot : win.dim
+              fillColor: "transparent"
             }
           }
 
@@ -981,10 +1017,16 @@ PanelWindow {
       clip: true
       radius: Style.cornerRadius
       color: win.satelliteFill
+      readonly property color kindColor: (win.satelliteKind === "rec" || win.satelliteKind === "load")
+        ? win.hot
+        : (win.satelliteKind === "voice" ? Commons.Color.warning
+          : (win.satelliteKind === "turbo" ? win.host.modeColor("gaming") : win.modeTint))
+      readonly property bool showRing: win.satelliteKind === "turbo" || win.satelliteKind === "timer"
+      readonly property real ringProgress: win.satelliteKind === "turbo"
+        ? (win.host ? win.host.turboFrac : 0)
+        : (win.host && win.host.pomoPresetSec > 0 ? win.host.pomoSeconds / Math.max(win.host.pomoSeconds, win.host.pomoPresetSec) : 0)
       borderSpec: Border.flat(
-        (win.satelliteKind === "rec" || win.satelliteKind === "load")
-          ? win.hot
-          : (win.satelliteKind === "voice" ? win.warm : win.accentSolid),
+        Qt.rgba(kindColor.r, kindColor.g, kindColor.b, showRing ? 0.7 : 1.0),
         Math.max(1, Style.spacing.hairline)
       )
 
@@ -993,16 +1035,25 @@ PanelWindow {
         anchors.centerIn: parent
         spacing: Style.space(6)
 
+        Ring {
+          visible: satellitePill.showRing
+          anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(15); height: width
+          thickness: Math.max(2, Style.space(2))
+          progress: satellitePill.ringProgress
+          trackColor: win.track
+          fillColor: satellitePill.kindColor
+        }
+
         Rectangle {
           id: satDot
+          visible: !satellitePill.showRing
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(7); height: Style.space(7)
           radius: Style.cornerRadius > 0 ? width / 2 : 0
-          color: (win.satelliteKind === "rec" || win.satelliteKind === "load")
-            ? win.hot
-            : (win.satelliteKind === "voice" ? win.warm : win.accentSolid)
+          color: satellitePill.kindColor
           SequentialAnimation on opacity {
-            running: win.visible && !win.underFullscreen && win.showSatellite && !Style.reduceMotion
+            running: satDot.visible && win.visible && !win.underFullscreen && win.showSatellite && !Style.reduceMotion
             loops: Animation.Infinite
             onRunningChanged: if (!running) satDot.opacity = 1.0
             NumberAnimation { to: 0.25; duration: Style.duration(550); easing.type: Easing.OutCubic }
@@ -1018,7 +1069,7 @@ PanelWindow {
           font.bold: true
           color: (win.satelliteKind === "rec" || win.satelliteKind === "load")
             ? win.hot
-            : (win.satelliteKind === "voice" ? win.warm : win.fg)
+            : (win.satelliteKind === "voice" ? Commons.Color.warning : win.fg)
           text: win.satelliteKind === "rec"
             ? (win.strings.t("rec") + " " + win.formatDuration(win.host ? win.host.recordingSeconds : 0))
             : (win.satelliteKind === "voice"
@@ -1027,17 +1078,26 @@ PanelWindow {
                 ? (win.host && win.host.gpuPct >= 90
                     ? ("󰓅 GPU " + Commons.I18n.formatNumber(win.host.gpuPct, 0) + "%")
                     : ("󰓅 CPU " + Commons.I18n.formatNumber(win.host ? win.host.cpuPct : 0, 0) + "%"))
-                : ((win.host && win.host.pomoPhase === "break" ? "󰅶 " : "󰔟 ") + win.formatDuration(win.host ? win.host.pomoSeconds : 0))))
+                : (win.satelliteKind === "turbo"
+                  ? ("Turbo " + (win.host.turboUntil > 0
+                      ? (win.host.turboSecondsLeft >= 60
+                          ? win.strings.t("dur.m").arg(Commons.I18n.formatNumber(Math.ceil(win.host.turboSecondsLeft / 60), 0))
+                          : win.formatDuration(win.host.turboSecondsLeft))
+                      : "∞"))
+                  : ((win.host && win.host.pomoPhase === "break" ? "󰅶 " : "󰔟 ") + win.formatDuration(win.host ? win.host.pomoSeconds : 0)))))
         }
       }
 
       MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onClicked: {
-          if (win.satelliteKind === "rec") win.host.stopRecording()
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: function(mouse) {
+          if (win.satelliteKind === "turbo" && mouse.button === Qt.RightButton) { win.host.cycleTurboMinutes(); return }
+          if (win.satelliteKind === "turbo") win.host.toggleExpand(win.screenName, "deck")
+          else if (win.satelliteKind === "rec") win.host.stopRecording()
           else if (win.satelliteKind === "voice") win.host.toggleVoiceDictation()
-          else if (win.satelliteKind === "load" && win.host.hasWidget("corico.nucleo")) win.host.summonBarWidget("corico.nucleo", win.screenName)
+          else if (win.satelliteKind === "load") win.host.toggleExpand(win.screenName, "deck")
           else win.host.toggleExpand(win.screenName, "flow")
         }
       }

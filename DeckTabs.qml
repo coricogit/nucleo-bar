@@ -51,6 +51,108 @@ Item {
     return strings.t("time.hr").arg(Commons.I18n.formatNumber(Math.floor(diff / 3600), 0))
   }
 
+  function fmtDur(sec) {
+    var m = Math.floor(Math.max(0, sec) / 60)
+    var h = Math.floor(m / 60)
+    if (h > 0) return strings.t("dur.hm").arg(Commons.I18n.formatNumber(h, 0)).arg(Commons.I18n.formatNumber(m % 60, 0))
+    return strings.t("dur.m").arg(Commons.I18n.formatNumber(m, 0))
+  }
+  // Mode colors come from the theme; lightness steps keep them apart on monochrome themes.
+  function statColor(id) {
+    if (id === "std") return Qt.rgba(fg.r, fg.g, fg.b, 0.22)
+    var c = host.modeColor(id)
+    var a = id === "deep" ? 1.0 : (id === "gaming" ? 0.82 : (id === "call" ? 0.62 : (id === "chill" ? 0.46 : 0.7)))
+    return Qt.rgba(c.r, c.g, c.b, a)
+  }
+
+  // ---------- Modes model + custom mode editor draft ----------
+  readonly property var modeCards: {
+    var out = []
+    if (!host) return out
+    var builtin = [
+      { id: "deep", sub: strings.t("mode.deepSub") },
+      { id: "gaming", sub: strings.t("mode.gamingSub") },
+      { id: "call", sub: strings.t("mode.callSub") },
+      { id: "chill", sub: strings.t("mode.chillSub") }
+    ]
+    for (var i = 0; i < builtin.length; i++)
+      out.push({ id: builtin[i].id, glyph: host.modeGlyph(builtin[i].id), name: host.modeName(builtin[i].id), sub: builtin[i].sub, custom: false })
+    var cm = host.customModes || []
+    for (var j = 0; j < cm.length; j++) {
+      var c = cm[j]
+      var bits = []
+      if (c.profile) bits.push(strings.t("power.short." + c.profile))
+      if (c.dnd) bits.push(strings.t("ctrl.dnd"))
+      if (c.awake) bits.push(strings.t("ctrl.awake"))
+      if (c.warmth >= 0) bits.push(strings.t("percent").arg(Commons.I18n.formatNumber(c.warmth, 0)))
+      if (c.face) bits.push(strings.t("face." + c.face))
+      out.push({ id: c.id, glyph: c.glyph, name: c.name, sub: bits.join(" · ") || strings.t("mode.keep"), custom: true })
+    }
+    return out
+  }
+
+  property bool modeEditorOpen: false
+  property string draftId: ""
+  property string draftGlyph: "◈"
+  property string draftProfile: ""
+  property bool draftDnd: false
+  property bool draftAwake: false
+  property bool draftWarmOn: false
+  property int draftWarmth: 50
+  property string draftFace: ""
+
+  function openModeEditor(id) {
+    var c = id ? host.customModeById(id) : null
+    draftId = c ? c.id : ""
+    draftNameField.text = c ? c.name : ""
+    draftGlyph = c ? c.glyph : "◈"
+    draftProfile = c ? c.profile : ""
+    draftDnd = c ? c.dnd : false
+    draftAwake = c ? c.awake : false
+    draftWarmOn = !!c && c.warmth >= 0
+    draftWarmth = c && c.warmth >= 0 ? c.warmth : 50
+    draftFace = c ? c.face : ""
+    modeEditorOpen = true
+    Qt.callLater(function() { draftNameField.forceActiveFocus() })
+  }
+  function saveDraft() {
+    var id = host.saveCustomMode({
+      id: draftId, name: draftNameField.text, glyph: draftGlyph, profile: draftProfile,
+      dnd: draftDnd, awake: draftAwake, warmth: draftWarmOn ? draftWarmth : -1, face: draftFace
+    })
+    if (id) modeEditorOpen = false
+    else draftNameField.forceActiveFocus()
+  }
+
+  // ---------- Quick typed commands: turbo 30 · noche 40 · vol 50 · foco 45 ----------
+  readonly property var quickCommand: {
+    var q = String(cmdInput.text || "").trim().toLowerCase()
+    if (!q) return null
+    var m = q.match(/^(?:turbo|juego|game)\s+(\d{1,3}|off|apagar|inf|∞)$/)
+    if (m) {
+      if (m[1] === "off" || m[1] === "apagar" || m[1] === "0")
+        return { label: "󰊗 " + strings.t("cmd.parsedTurboOff"), cat: strings.t("cmd.catQuick"), kind: "quick", arg: { op: "turbo", n: -1 } }
+      var tn = (m[1] === "inf" || m[1] === "∞") ? 0 : Math.max(1, Math.min(240, parseInt(m[1], 10)))
+      return { label: "󰊗 " + strings.t("cmd.parsedTurbo").arg(host.turboDurationLabel(tn)), cat: strings.t("cmd.catQuick"), kind: "quick", arg: { op: "turbo", n: tn } }
+    }
+    m = q.match(/^(?:noche|night|calidez|warm(?:th)?)\s+(\d{1,3})%?$/)
+    if (m) {
+      var wn = Math.min(100, parseInt(m[1], 10))
+      return { label: "󰔎 " + strings.t("cmd.parsedNight").arg(Commons.I18n.formatNumber(wn, 0)), cat: strings.t("cmd.catQuick"), kind: "quick", arg: { op: "night", n: wn } }
+    }
+    m = q.match(/^(?:vol|volumen|volume)\s+(\d{1,3})%?$/)
+    if (m) {
+      var vn = Math.min(100, parseInt(m[1], 10))
+      return { label: "󰕾 " + strings.t("cmd.parsedVol").arg(Commons.I18n.formatNumber(vn, 0)), cat: strings.t("cmd.catQuick"), kind: "quick", arg: { op: "vol", n: vn } }
+    }
+    m = q.match(/^(?:foco|focus|pomo|timer)\s+(\d{1,3})$/)
+    if (m) {
+      var fn = Math.max(1, Math.min(180, parseInt(m[1], 10)))
+      return { label: "󰔟 " + strings.t("cmd.parsedFocus").arg(Commons.I18n.formatNumber(fn, 0)), cat: strings.t("cmd.catQuick"), kind: "quick", arg: { op: "focus", n: fn } }
+    }
+    return null
+  }
+
   // ---------- Integrated Command Palette model ----------
   property int selectedCmdIdx: 0
 
@@ -63,6 +165,9 @@ Item {
     out.push({ label: "󰊗 " + strings.t("mode.gaming"), sub: "gaming turbo performance", cat: strings.t("cmd.catMode"), kind: "mode", arg: "gaming" })
     out.push({ label: "󰍬 " + strings.t("mode.call"), sub: "call voice mic superwhisper", cat: strings.t("cmd.catMode"), kind: "mode", arg: "call" })
     out.push({ label: "󰔎 " + strings.t("mode.chill"), sub: "chill night warm 3600k", cat: strings.t("cmd.catMode"), kind: "mode", arg: "chill" })
+    var cms = host.customModes || []
+    for (var ci = 0; ci < cms.length; ci++)
+      out.push({ label: cms[ci].glyph + " " + cms[ci].name, sub: "mode custom", cat: strings.t("cmd.catMode"), kind: "mode", arg: cms[ci].id })
 
     // Bar style, background look & core audio/voice actions
     out.push({ label: "󰕰 " + (host.barStyle === "rail" ? strings.t("bar.switchToMonolith") : strings.t("bar.switchToRail")), sub: "bar style rail monolith", cat: strings.t("cmd.catSystem"), kind: "action", arg: "barStyle" })
@@ -143,7 +248,7 @@ Item {
     var q = String(cmdInput.text || "").trim().toLowerCase()
     var list = allCommands
     if (!q) return list.slice(0, 9)
-    var out = []
+    var out = quickCommand ? [quickCommand] : []
     for (var i = 0; i < list.length && out.length < 10; i++) {
       var hay = (list[i].label + " " + list[i].sub + " " + list[i].cat).toLowerCase()
       if (hay.indexOf(q) >= 0) out.push(list[i])
@@ -153,7 +258,16 @@ Item {
 
   function runCommandEntry(entry) {
     if (!entry || !host) return
-    if (entry.kind === "mode") {
+    if (entry.kind === "quick") {
+      var a = entry.arg
+      if (a.op === "turbo") {
+        if (a.n < 0) { if (host.turboActive) host.toggleTurboMode() }
+        else { host.setTurboMinutes(a.n); if (!host.turboActive) host.toggleTurboMode() }
+      }
+      else if (a.op === "night") host.setNightWarmthPct(a.n)
+      else if (a.op === "vol") host.setVolume(a.n)
+      else if (a.op === "focus") host.startPomoMinutes(a.n)
+    } else if (entry.kind === "mode") {
       host.applyMode(entry.arg)
     } else if (entry.kind === "bg") {
       host.setBarBackground(entry.arg)
@@ -266,7 +380,7 @@ Item {
         }
       }
 
-      // 1B. One-Click Modes Orchestrator (4 Mode Cards)
+      // 1B. Modes: built-in + custom (right-click a custom one to edit, + to create)
       Column {
         width: parent.width
         spacing: Style.space(6)
@@ -281,42 +395,41 @@ Item {
           Text {
             anchors.right: parent.right; textFormat: Text.PlainText
             font.family: deck.fontFamily; font.pixelSize: Style.font.caption
-            color: deck.host && deck.host.activeMode ? deck.accentSolid : deck.dim
-            text: deck.host && deck.host.activeMode ? deck.strings.t("mode." + deck.host.activeMode) : deck.strings.t("mode.standard")
+            color: deck.host && deck.host.activeMode ? deck.host.modeColor(deck.host.activeMode) : deck.dim
+            text: (deck.host ? deck.host.modeName(deck.host.activeMode) : "")
+              + (deck.host && deck.host.autoModeSource !== "" && deck.host.autoModeSource === deck.host.activeMode ? " · " + deck.strings.t("auto.badge") : "")
           }
         }
 
-        Row {
+        Grid {
           width: parent.width
+          columns: 4
           spacing: Style.space(7)
           readonly property real modeW: Math.floor((width - spacing * 3) / 4)
 
           Repeater {
-            model: [
-              { id: "deep",   glyph: "󰔟", name: deck.strings.t("mode.deep"),   sub: deck.strings.t("mode.deepSub") },
-              { id: "gaming", glyph: "󰊗", name: deck.strings.t("mode.gaming"), sub: deck.strings.t("mode.gamingSub") },
-              { id: "call",   glyph: "󰍬", name: deck.strings.t("mode.call"),   sub: deck.strings.t("mode.callSub") },
-              { id: "chill",  glyph: "󰔎", name: deck.strings.t("mode.chill"),  sub: deck.strings.t("mode.chillSub") }
-            ]
+            model: deck.modeCards
 
             Rectangle {
               id: modeCard
               required property var modelData
               readonly property bool isActive: !!deck.host && deck.host.activeMode === modelData.id
+              readonly property color tint: deck.host ? deck.host.modeColor(modelData.id) : deck.accentSolid
               width: parent.modeW
               implicitHeight: Style.space(52)
               height: implicitHeight
               radius: Style.cornerRadius
               color: isActive
-                ? Style.selectedFillFor(deck.fg, deck.accent)
+                ? Qt.rgba(tint.r, tint.g, tint.b, 0.16)
                 : (mcMouse.containsMouse ? Style.hoverFillFor(deck.fg, deck.accent) : Style.normalFillFor(deck.fg, deck.accent))
               border.width: Math.max(1, Style.spacing.hairline)
-              border.color: isActive ? deck.accentSolid : deck.track
+              border.color: isActive ? tint : deck.track
+              Behavior on color { ColorAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
 
               Rectangle {
                 visible: modeCard.isActive
                 anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
-                width: Math.max(3, Style.space(3)); color: deck.accentSolid
+                width: Math.max(3, Style.space(3)); color: modeCard.tint
               }
 
               Column {
@@ -339,7 +452,241 @@ Item {
               MouseArea {
                 id: mcMouse
                 anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                onClicked: deck.host.applyMode(modeCard.modelData.id)
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onEntered: if (modeCard.modelData.custom) deck.host.showTooltip(modeCard, deck.strings.t("mode.editHint"))
+                onExited: deck.host.hideTooltip(modeCard)
+                onClicked: function(mouse) {
+                  if (mouse.button === Qt.RightButton) {
+                    if (modeCard.modelData.custom) deck.openModeEditor(modeCard.modelData.id)
+                  } else {
+                    deck.host.applyMode(modeCard.modelData.id)
+                  }
+                }
+              }
+            }
+          }
+
+          Rectangle {
+            id: addModeCard
+            visible: !!deck.host && deck.host.customModes.length < 8
+            width: parent.modeW
+            implicitHeight: Style.space(52)
+            height: implicitHeight
+            radius: Style.cornerRadius
+            color: addMouse.containsMouse || deck.modeEditorOpen ? Style.hoverFillFor(deck.fg, deck.accent) : "transparent"
+            border.width: Math.max(1, Style.spacing.hairline)
+            border.color: deck.track
+            Text {
+              anchors.centerIn: parent
+              textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+              text: "+ " + deck.strings.t("mode.new")
+            }
+            MouseArea {
+              id: addMouse
+              anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+              onClicked: deck.openModeEditor("")
+            }
+          }
+        }
+
+        // Custom mode editor
+        BorderSurface {
+          visible: deck.modeEditorOpen
+          width: parent.width
+          implicitHeight: editorCol.implicitHeight + Style.space(22)
+          height: implicitHeight
+          radius: Style.cornerRadius
+          color: Style.normalFillFor(deck.fg, deck.accent)
+          borderSpec: Border.flat(Qt.rgba(deck.accentSolid.r, deck.accentSolid.g, deck.accentSolid.b, 0.6), Math.max(1, Style.spacing.hairline))
+
+          Column {
+            id: editorCol
+            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: Style.space(11)
+            spacing: Style.space(9)
+
+            PanelSectionHeader {
+              text: deck.draftId ? deck.strings.t("mode.edit") : deck.strings.t("mode.new")
+              foreground: deck.fg; fontFamily: deck.fontFamily
+            }
+
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+              Text {
+                width: Style.space(84); anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+                text: deck.strings.t("mode.name")
+              }
+              TextField {
+                id: draftNameField
+                width: parent.width - Style.space(92)
+                foreground: deck.fg; accent: deck.accent
+                font.family: deck.fontFamily; font.pixelSize: Style.font.bodySmall
+                placeholderText: deck.strings.t("mode.namePlaceholder")
+                maximumLength: 24
+                onAccepted: deck.saveDraft()
+                Keys.onEscapePressed: deck.modeEditorOpen = false
+              }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+              Text {
+                width: Style.space(84); anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+                text: deck.strings.t("mode.icon")
+              }
+              ButtonGroup {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                options: ["◈", "󰕾", "󰎆", "󰈹", "󰠮", "󰄛", "󰖔", "󰋑"]
+                value: deck.draftGlyph
+                onChanged: function(v) { deck.draftGlyph = v }
+              }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+              Text {
+                width: Style.space(84); anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+                text: deck.strings.t("mode.profile")
+              }
+              ButtonGroup {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                options: [
+                  { value: "", label: deck.strings.t("mode.keep") },
+                  { value: "performance", label: deck.strings.t("power.short.performance") },
+                  { value: "balanced", label: deck.strings.t("power.short.balanced") },
+                  { value: "power-saver", label: deck.strings.t("power.short.power-saver") }
+                ]
+                value: deck.draftProfile
+                onChanged: function(v) { deck.draftProfile = v }
+              }
+            }
+
+            Row {
+              spacing: Style.space(16)
+              Row {
+                spacing: Style.space(6)
+                ToggleSwitch {
+                  anchors.verticalCenter: parent.verticalCenter
+                  foreground: deck.fg; accent: deck.accent
+                  checked: deck.draftDnd
+                  onToggled: deck.draftDnd = !deck.draftDnd
+                }
+                Text {
+                  anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.fg
+                  text: deck.strings.t("ctrl.dnd")
+                }
+              }
+              Row {
+                spacing: Style.space(6)
+                ToggleSwitch {
+                  anchors.verticalCenter: parent.verticalCenter
+                  foreground: deck.fg; accent: deck.accent
+                  checked: deck.draftAwake
+                  onToggled: deck.draftAwake = !deck.draftAwake
+                }
+                Text {
+                  anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.fg
+                  text: deck.strings.t("ctrl.awake")
+                }
+              }
+              Row {
+                spacing: Style.space(6)
+                ToggleSwitch {
+                  anchors.verticalCenter: parent.verticalCenter
+                  foreground: deck.fg; accent: deck.accent
+                  checked: deck.draftWarmOn
+                  onToggled: deck.draftWarmOn = !deck.draftWarmOn
+                }
+                Text {
+                  anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.fg
+                  text: deck.strings.t("mode.warmth")
+                }
+              }
+            }
+
+            Row {
+              visible: deck.draftWarmOn
+              width: parent.width
+              spacing: Style.space(8)
+              Text {
+                width: Style.space(84); anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+                text: deck.strings.t("warmth")
+              }
+              PanelSlider {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - Style.space(140)
+                height: Style.space(20)
+                minimum: 0; maximum: 100; step: 1; integer: true
+                value: deck.draftWarmth
+                trackColor: deck.track; fillColor: Commons.Color.warning; knobColor: deck.fg
+                onMoved: function(v) { deck.draftWarmth = Math.round(v) }
+                onReleased: function(v) { deck.draftWarmth = Math.round(v) }
+              }
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.fg
+                text: deck.strings.t("percent").arg(Commons.I18n.formatNumber(deck.draftWarmth, 0))
+              }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+              Text {
+                width: Style.space(84); anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+                text: deck.strings.t("mode.face")
+              }
+              Flow {
+                width: parent.width - Style.space(92)
+                spacing: Style.space(5)
+                Repeater {
+                  model: [""].concat(deck.host ? deck.host.miniFaces : [])
+                  Button {
+                    required property var modelData
+                    foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                    bordered: true; selected: deck.draftFace === modelData
+                    horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                    text: modelData === "" ? deck.strings.t("mode.keep") : deck.strings.t("face." + modelData)
+                    onClicked: deck.draftFace = modelData
+                  }
+                }
+              }
+            }
+
+            Row {
+              spacing: Style.space(6)
+              Button {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; selected: true
+                horizontalPadding: Style.space(12); verticalPadding: Style.space(5)
+                text: deck.strings.t("mode.save")
+                onClicked: deck.saveDraft()
+              }
+              Button {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true
+                horizontalPadding: Style.space(12); verticalPadding: Style.space(5)
+                text: deck.strings.t("mode.cancel")
+                onClicked: deck.modeEditorOpen = false
+              }
+              Button {
+                visible: deck.draftId !== ""
+                foreground: deck.hot; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true
+                horizontalPadding: Style.space(12); verticalPadding: Style.space(5)
+                text: deck.strings.t("mode.delete")
+                onClicked: { deck.host.deleteCustomMode(deck.draftId); deck.modeEditorOpen = false }
               }
             }
           }
@@ -394,11 +741,14 @@ Item {
               onClicked: deck.host.toggleNightLight()
             }
             Button {
-              width: parent.cellW; foreground: deck.host.turboActive ? deck.accentSolid : deck.fg; accent: deck.accent
+              width: parent.cellW; foreground: deck.host.turboActive ? deck.host.modeColor("gaming") : deck.fg; accent: deck.accent
               fontFamily: deck.fontFamily; fontSize: Style.font.caption; bordered: true; selected: deck.host.turboActive
               horizontalPadding: Style.space(4); verticalPadding: Style.space(7)
-              text: "󰊗 " + deck.strings.t("ctrl.game")
+              text: "󰊗 " + deck.strings.t("ctrl.game") + (deck.host.turboActive && deck.host.turboUntil > 0
+                ? " " + deck.strings.t("dur.m").arg(Commons.I18n.formatNumber(Math.ceil(deck.host.turboSecondsLeft / 60), 0)) : "")
+              tooltipText: deck.strings.t("turbo.duration").arg(deck.host.turboDurationLabel(deck.host.turboMinutes)) + " · " + deck.strings.t("turbo.tip")
               onClicked: deck.host.toggleTurboMode()
+              onRightClicked: deck.host.cycleTurboMinutes()
             }
             Button {
               width: parent.cellW; foreground: deck.fg; accent: deck.accent
@@ -433,6 +783,84 @@ Item {
               horizontalPadding: Style.space(4); verticalPadding: Style.space(7)
               text: "󰑓 " + deck.strings.t("ctrl.reload")
               onClicked: deck.host.reloadHyprland()
+            }
+          }
+        }
+      }
+
+      // 1C-bis. Automatic modes · turbo duration · temperature alert
+      BorderSurface {
+        width: parent.width
+        implicitHeight: autoRow.implicitHeight + Style.space(20)
+        height: implicitHeight
+        radius: Style.cornerRadius
+        color: Style.normalFillFor(deck.fg, deck.accent)
+        borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
+
+        Row {
+          id: autoRow
+          anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+          anchors.margins: Style.space(10)
+          spacing: Style.space(14)
+          readonly property real halfW: Math.floor((width - spacing) / 2)
+
+          Column {
+            width: parent.halfW
+            spacing: Style.space(7)
+            Text {
+              textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.dim
+              text: deck.strings.t("auto.header")
+            }
+            Repeater {
+              model: [
+                { key: "gaming", label: deck.strings.t("auto.gaming") },
+                { key: "call", label: deck.strings.t("auto.call") },
+                { key: "chill", label: deck.strings.t("auto.chill") }
+              ]
+              Row {
+                required property var modelData
+                spacing: Style.space(7)
+                ToggleSwitch {
+                  anchors.verticalCenter: parent.verticalCenter
+                  foreground: deck.fg; accent: deck.accent
+                  checked: !!deck.host && !!deck.host.autoModes[modelData.key]
+                  onToggled: deck.host.setAutoMode(modelData.key, !deck.host.autoModes[modelData.key])
+                }
+                Text {
+                  anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.fg
+                  text: deck.host.modeGlyph(modelData.key) + " " + modelData.label
+                }
+              }
+            }
+          }
+
+          Column {
+            width: parent.halfW
+            spacing: Style.space(7)
+            Text {
+              textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.dim
+              text: deck.strings.t("turbo.header")
+            }
+            ButtonGroup {
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+              options: deck.host ? deck.host.turboDurations.map(function(m) {
+                return { value: String(m), label: m > 0 ? deck.strings.t("turbo.minutes").arg(Commons.I18n.formatNumber(m, 0)) : "∞", tooltip: m > 0 ? "" : deck.strings.t("turbo.untilOff") }
+              }) : []
+              value: deck.host ? String(deck.host.turboMinutes) : "60"
+              onChanged: function(v) { deck.host.setTurboMinutes(Number(v)) }
+            }
+            Text {
+              textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.dim
+              text: deck.strings.t("temp.header")
+            }
+            ButtonGroup {
+              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+              options: deck.host ? deck.host.tempAlertSteps.map(function(c) {
+                return { value: String(c), label: c > 0 ? deck.strings.t("temp.c").arg(Commons.I18n.formatNumber(c, 0)) : deck.strings.t("temp.off") }
+              }) : []
+              value: deck.host ? String(deck.host.tempAlertC) : "85"
+              onChanged: function(v) { deck.host.setTempAlert(Number(v)) }
             }
           }
         }
@@ -547,8 +975,7 @@ Item {
           id: telMouse
           anchors.fill: parent
           hoverEnabled: true
-          cursorShape: deck.host && deck.host.hasWidget("corico.nucleo") ? Qt.PointingHandCursor : Qt.ArrowCursor
-          onClicked: if (deck.host && deck.host.hasWidget("corico.nucleo")) deck.host.summonBarWidget("corico.nucleo", deck.win.screenName)
+          cursorShape: Qt.ArrowCursor
         }
       }
 
@@ -829,6 +1256,83 @@ Item {
       visible: deck.activeTab === "flow"
       width: parent.width
       spacing: Style.space(11)
+
+      // Today: focus rounds + time per mode
+      BorderSurface {
+        width: parent.width
+        implicitHeight: todayCol.implicitHeight + Style.space(22)
+        height: implicitHeight
+        radius: Style.cornerRadius
+        color: Style.normalFillFor(deck.fg, deck.accent)
+        borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
+
+        Column {
+          id: todayCol
+          anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+          anchors.margins: Style.space(11)
+          spacing: Style.space(8)
+
+          Item {
+            width: parent.width; implicitHeight: tdHdr.implicitHeight; height: implicitHeight
+            PanelSectionHeader { id: tdHdr; anchors.left: parent.left; text: deck.strings.t("today.header"); foreground: deck.fg; fontFamily: deck.fontFamily }
+            Text {
+              anchors.right: parent.right; anchors.baseline: tdHdr.baseline
+              textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.fg
+              text: deck.strings.tn("today.pomos", deck.host.statsPomos).arg(Commons.I18n.formatNumber(deck.host.statsPomos, 0))
+                + "  ·  " + deck.strings.t("today.focus").arg(deck.fmtDur(deck.host.statsFocusSec))
+            }
+          }
+
+          Row {
+            visible: deck.host.todayModeBreakdown.length > 0
+            width: parent.width
+            height: Style.space(8)
+            spacing: Math.max(1, Style.spacing.hairline)
+            Repeater {
+              model: deck.host.todayModeBreakdown
+              Rectangle {
+                required property var modelData
+                required property int index
+                width: Math.max(2, Math.floor((parent.width - parent.spacing * (deck.host.todayModeBreakdown.length - 1)) * modelData.frac))
+                height: parent.height
+                radius: Style.cornerRadius > 0 ? Math.min(Style.cornerRadius, height / 2) : 0
+                color: deck.statColor(modelData.id)
+              }
+            }
+          }
+
+          Flow {
+            visible: deck.host.todayModeBreakdown.length > 0
+            width: parent.width
+            spacing: Style.space(12)
+            Repeater {
+              model: deck.host.todayModeBreakdown
+              Row {
+                required property var modelData
+                spacing: Style.space(5)
+                Rectangle {
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: Style.space(8); height: width; radius: Style.cornerRadius > 0 ? 2 : 0
+                  color: deck.statColor(modelData.id)
+                }
+                Text {
+                  anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+                  text: (modelData.id === "std" ? deck.strings.t("mode.standard") : deck.host.modeName(modelData.id))
+                    + " " + deck.fmtDur(modelData.sec)
+                }
+              }
+            }
+          }
+
+          Text {
+            visible: deck.host.todayModeBreakdown.length === 0 && deck.host.statsPomos === 0
+            textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; color: deck.dim
+            text: deck.strings.t("today.empty")
+          }
+        }
+      }
+
 
       Row {
         width: parent.width
