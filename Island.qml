@@ -710,12 +710,14 @@ PanelWindow {
           }
         }
 
-        // Dynamic Spacer Left (pushes zones apart cleanly in Rail mode; crisp divider in Monolith mode)
+        // Dynamic Spacer Left (pushes zones apart in Rail mode; collapses cleanly when centerZone is empty in Monolith mode)
         Item {
           id: leftSpacer
-          visible: !win.anyEphemeralFlash
+          visible: !win.anyEphemeralFlash && (win.useRailLayout || centerZone.implicitWidth > 0)
           anchors.verticalCenter: parent.verticalCenter
-          width: win.useRailLayout ? Math.max(Style.space(12), Math.floor(compactRow.railExtraW / 2)) : Style.space(17)
+          width: win.useRailLayout
+            ? Math.max(Style.space(12), Math.floor(compactRow.railExtraW / 2))
+            : (centerZone.implicitWidth > 0 ? Style.space(17) : 0)
           height: win.compactH
           Rectangle {
             visible: !win.useRailLayout && centerZone.implicitWidth > 0
@@ -1884,8 +1886,17 @@ PanelWindow {
             Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim; text: "󰚩 CLAUDE" }
             Text {
               anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
-              color: win.host && win.host._clauditoFivePct >= 80 ? win.hot : win.accentSolid
-              text: win.host && win.host._clauditoFivePct >= 0 ? ("5h " + Commons.I18n.formatNumber(win.host._clauditoFivePct, 0) + "%") : win.strings.t("live.idle")
+              color: win.host && (win.host._clauditoFivePct >= 80 || win.host._clauditoWeekPct >= 90) ? win.hot : win.accentSolid
+              text: {
+                if (!win.host) return win.strings.t("live.idle")
+                if (win.host._clauditoWeekPct >= 90 && win.host._clauditoFivePct < 80)
+                  return "7d " + Commons.I18n.formatNumber(win.host._clauditoWeekPct, 0) + "%"
+                if (win.host._clauditoFivePct >= 0)
+                  return "5h " + Commons.I18n.formatNumber(win.host._clauditoFivePct, 0) + "%"
+                if (win.host._clauditoWeekPct >= 0)
+                  return "7d " + Commons.I18n.formatNumber(win.host._clauditoWeekPct, 0) + "%"
+                return win.strings.t("live.idle")
+              }
             }
           }
           MouseArea {

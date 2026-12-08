@@ -752,8 +752,8 @@ Item {
           Item {
             id: splitWidgetsWrap
             anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            anchors.margins: Style.space(7)
-            readonly property bool stacked: (infoRow.implicitWidth + ctrlRow.implicitWidth + Style.space(14)) > width
+            anchors.margins: Style.space(8)
+            readonly property bool stacked: (infoRow.implicitWidth + ctrlRow.implicitWidth + Style.space(20)) > width
             implicitHeight: stacked
               ? infoRow.implicitHeight + Style.space(6) + ctrlRow.implicitHeight
               : Math.max(infoRow.implicitHeight, ctrlRow.implicitHeight)
@@ -761,14 +761,17 @@ Item {
 
             Row {
               id: infoRow
-              anchors.left: parent.left; anchors.top: parent.top; spacing: Style.space(5)
+              x: 0
+              y: 0
+              spacing: Style.space(6)
               Repeater {
                 model: deck.win.isFullIsland && deck.host ? deck.host.expandedInfoWidgets : []
                 WidgetSlot {
                   required property var modelData
                   host: deck.host; screenName: deck.win.screenName
                   widgetId: modelData.id; widgetSettings: modelData.settings
-                  slotHeight: Math.max(Style.space(34), deck.win.compactH); gapAfter: Style.space(4)
+                  slotHeight: Math.max(Style.space(34), deck.win.compactH)
+                  gapBefore: Style.space(2); gapAfter: Style.space(2)
                   underFullscreen: deck.win.underFullscreen; hoverCell: true
                 }
               }
@@ -776,18 +779,17 @@ Item {
 
             Row {
               id: ctrlRow
-              anchors.right: splitWidgetsWrap.stacked ? undefined : parent.right
-              anchors.left: splitWidgetsWrap.stacked ? parent.left : undefined
-              anchors.top: splitWidgetsWrap.stacked ? infoRow.bottom : parent.top
-              anchors.topMargin: splitWidgetsWrap.stacked ? Style.space(6) : 0
-              spacing: Style.space(5)
+              x: splitWidgetsWrap.stacked ? 0 : Math.max(infoRow.implicitWidth + Style.space(12), splitWidgetsWrap.width - ctrlRow.implicitWidth)
+              y: splitWidgetsWrap.stacked ? (infoRow.implicitHeight + Style.space(6)) : 0
+              spacing: Style.space(6)
               Repeater {
                 model: deck.win.isFullIsland && deck.host ? deck.host.expandedControlWidgets : []
                 WidgetSlot {
                   required property var modelData
                   host: deck.host; screenName: deck.win.screenName
                   widgetId: modelData.id; widgetSettings: modelData.settings
-                  slotHeight: Math.max(Style.space(34), deck.win.compactH); gapAfter: Style.space(4)
+                  slotHeight: Math.max(Style.space(34), deck.win.compactH)
+                  gapBefore: Style.space(2); gapAfter: Style.space(2)
                   underFullscreen: deck.win.underFullscreen; hoverCell: true
                 }
               }

@@ -1603,6 +1603,9 @@ Scope {
       pParts.push("󰍹 " + Commons.I18n.formatNumber((Quickshell.screens || []).length, 0))
       return pParts.join(" · ")
     }
+    if (k === "superwhisper.panel") {
+      return voiceActive ? ("󰍬 " + barStrings.t("voice.listening")) : barStrings.t("voice.ready")
+    }
     return fallbackDesc || id
   }
 
@@ -1652,7 +1655,8 @@ Scope {
     "omarchy.media": true,
     "omarchy.menu": true,
     "omarchy.spacer": true,
-    "omarchy.active-window": true
+    "omarchy.active-window": true,
+    "omarchy.microphone": true
   })
   readonly property var compactStatusIds: ({
     "omarchy.indicators": true,
@@ -2074,14 +2078,31 @@ Scope {
     return obj
   }
 
+  function _ipcTargetForPlugin(id) {
+    var k = String(id || "")
+    if (k === "corico.monitor") return "omarchy.monitor"
+    if (k === "superwhisper.panel") return "superwhisper"
+    return k
+  }
+
   function summonBarWidget(id, screenName) {
     var scr = screenName || focusedScreenName()
     var w = ensureWidgetOnScreen(scr, id)
-    if (!w) return false
-    hideTooltip(null)
-    collapseAll()
-    if (typeof w.open === "function") { w.open(); return true }
-    if (typeof w.toggle === "function") { w.toggle(); return true }
+    if (w) {
+      hideTooltip(null)
+      collapseAll()
+      if (typeof w.open === "function") { w.open(); return true }
+      if (typeof w.toggle === "function") { w.toggle(); return true }
+    }
+    // Fallback for installed plugins not placed in shell.json's bar.layout (component === null):
+    // open them directly via their registered Omarchy Shell IPC target!
+    var target = _ipcTargetForPlugin(id)
+    if (target) {
+      hideTooltip(null)
+      collapseAll()
+      Quickshell.execDetached(["omarchy-shell", target, "toggle"])
+      return true
+    }
     return false
   }
 

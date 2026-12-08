@@ -28,9 +28,12 @@ Item {
   }
   readonly property Component widgetComp: regEntry ? regEntry.component : null
   readonly property var activeItem: widgetLoader.item
-  readonly property bool hasContent: !!activeItem && activeItem.visible && activeItem.implicitWidth > 0
+  readonly property bool isFallbackGlyph: !widgetComp && widgetId.indexOf("omarchy.") !== 0
+  readonly property bool hasContent: isFallbackGlyph || (!!activeItem && activeItem.visible && activeItem.implicitWidth > 0)
   readonly property bool panelOpen: !!host && !!activeItem && host.activePopout === activeItem
-  readonly property real contentW: hasContent ? Math.ceil(activeItem.implicitWidth) : 0
+  readonly property real contentW: isFallbackGlyph
+    ? Math.max(Style.space(22), fallbackGlyphTxt.implicitWidth + Style.space(8))
+    : (hasContent ? Math.ceil(activeItem.implicitWidth) : 0)
 
   implicitWidth: hasContent ? gapBefore + contentW + gapAfter : 0
   implicitHeight: slotHeight
@@ -80,6 +83,7 @@ Item {
     anchors.verticalCenter: parent.verticalCenter
     anchors.left: parent.left
     anchors.leftMargin: slot.hasContent ? slot.gapBefore : 0
+    height: slot.slotHeight
     active: !!slot.widgetComp
     sourceComponent: slot.widgetComp
 
@@ -96,6 +100,52 @@ Item {
         slot.host.registerWidgetInstance(slot.screenName, slot.widgetId, item)
       }
       Qt.callLater(slot.injectProps)
+    }
+  }
+
+  // Live clickable fallback icon for pinned plugins whose QML component isn't
+  // compiled by Omarchy because they aren't placed in shell.json's bar.layout
+  Item {
+    id: fallbackBtn
+    visible: slot.isFallbackGlyph
+    anchors.verticalCenter: parent.verticalCenter
+    anchors.left: parent.left
+    anchors.leftMargin: slot.gapBefore
+    width: slot.contentW
+    height: slot.slotHeight
+
+    Rectangle {
+      visible: fbMouse.containsMouse
+      anchors.centerIn: parent
+      width: parent.width
+      height: Math.min(parent.height, Style.space(24))
+      radius: Style.cornerRadius
+      color: Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent)
+    }
+
+    Text {
+      id: fallbackGlyphTxt
+      anchors.centerIn: parent
+      textFormat: Text.PlainText
+      font.family: (slot.host && slot.host.fontFamily) || Style.font.family
+      font.pixelSize: Style.bar.iconFont
+      color: Commons.Color.popups.text
+      text: slot.host ? slot.host.pluginGlyph(slot.widgetId) : "󰐱"
+    }
+
+    MouseArea {
+      id: fbMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onEntered: {
+        if (!slot.host) return
+        var nm = slot.host.widgetDisplayName(slot.widgetId)
+        var sub = slot.host.pluginLiveSubtitle(slot.widgetId, "")
+        slot.host.showTooltip(fallbackBtn, sub && sub !== slot.widgetId ? (nm + " · " + sub) : nm)
+      }
+      onExited: if (slot.host) slot.host.hideTooltip(fallbackBtn)
+      onClicked: if (slot.host) slot.host.summonBarWidget(slot.widgetId, slot.screenName)
     }
   }
 
