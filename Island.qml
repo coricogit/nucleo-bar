@@ -359,10 +359,23 @@ PanelWindow {
     return "󰾅 " + strings.t("power.short.balanced")
   }
 
+  readonly property string barBgMode: host ? host.barBackground : "opaque"
+  readonly property bool isTransparentBar: barBgMode === "none"
+  readonly property bool isGlassyBar: barBgMode === "glassy"
+  readonly property color compactBarFill: isTransparentBar
+    ? "transparent"
+    : (isGlassyBar ? Qt.rgba(bg.r, bg.g, bg.b, 0.44) : Qt.rgba(bg.r, bg.g, bg.b, 1.0))
+  readonly property color satelliteFill: isTransparentBar
+    ? Qt.rgba(bg.r, bg.g, bg.b, 0.78)
+    : (isGlassyBar ? Qt.rgba(bg.r, bg.g, bg.b, 0.48) : Qt.rgba(bg.r, bg.g, bg.b, 1.0))
+  readonly property color expandedFill: isGlassyBar
+    ? Qt.rgba(bg.r, bg.g, bg.b, 0.72)
+    : (isTransparentBar ? Qt.rgba(bg.r, bg.g, bg.b, 0.94) : Qt.rgba(bg.r, bg.g, bg.b, 0.99))
+
   visible: !!host && !host.barHidden
   color: "transparent"
   WlrLayershell.layer: WlrLayer.Top
-  WlrLayershell.namespace: "corico-nucleo-island"
+  WlrLayershell.namespace: "omarchy-bar"
   WlrLayershell.keyboardFocus: expanded
     ? (_focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
     : WlrKeyboardFocus.None
@@ -484,11 +497,15 @@ PanelWindow {
       height: win.compactH
       clip: true
       radius: Style.cornerRadius
-      color: Qt.rgba(win.bg.r, win.bg.g, win.bg.b, 0.93)
+      color: win.compactBarFill
       borderSpec: Border.flat(
         alertBorder
           ? Qt.rgba(win.hot.r, win.hot.g, win.hot.b, 0.88)
-          : (islandHover.hovered ? Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.62) : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.28)),
+          : (win.isTransparentBar
+              ? (islandHover.hovered ? Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.36) : "transparent")
+              : (win.isGlassyBar
+                  ? (islandHover.hovered ? Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.70) : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.38))
+                  : (islandHover.hovered ? Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.62) : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.32)))),
         Math.max(1, Style.spacing.hairline)
       )
 
@@ -502,7 +519,11 @@ PanelWindow {
         LayoutMirroring.childrenInherit: true
 
         readonly property color reticleColor: island.alertBorder ? win.hot : win.accentSolid
-        readonly property real reticleOpacity: (islandHover.hovered || island.alertBorder) ? 0.95 : 0.62
+        readonly property real reticleOpacity: island.alertBorder
+          ? 0.95
+          : (win.isTransparentBar
+              ? (islandHover.hovered ? 0.85 : 0.0)
+              : (islandHover.hovered ? 0.95 : (win.isGlassyBar ? 0.78 : 0.65)))
         readonly property int reticleLen: Style.space(8)
         readonly property int reticleThick: Math.max(2, Style.space(2))
 
@@ -959,7 +980,7 @@ PanelWindow {
       height: win.compactH
       clip: true
       radius: Style.cornerRadius
-      color: Qt.rgba(win.bg.r, win.bg.g, win.bg.b, 0.94)
+      color: win.satelliteFill
       borderSpec: Border.flat(
         (win.satelliteKind === "rec" || win.satelliteKind === "load")
           ? win.hot
@@ -1046,7 +1067,7 @@ PanelWindow {
     height: Math.min(win.maxExpandedH, expandedContentH)
     clip: true
     radius: Style.cornerRadius
-    color: Qt.rgba(win.bg.r, win.bg.g, win.bg.b, 0.96)
+    color: win.expandedFill
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(2, Style.space(2)))
 
     visible: win.expanded || opacity > 0.01
@@ -1191,16 +1212,27 @@ PanelWindow {
             }
           }
 
-          // Bottom Rail Utilities: Switch Top Bar Style (Rail C <-> Monolith A), Omarchy Menu, Close
+          // Bottom Rail Utilities: Background (Opaque/Glassy/Transparent), Bar Style, Omarchy Menu, Close
           Column {
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
-            spacing: Style.space(6)
+            spacing: Style.space(5)
 
             Button {
+              width: Style.space(42); height: Style.space(34)
+              foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.body
+              bordered: true; selected: win.isGlassyBar
+              horizontalPadding: 0; verticalPadding: 0
+              text: win.isTransparentBar ? "󰂷" : (win.isGlassyBar ? "󰂵" : "󰂴")
+              tooltipText: win.strings.t("bg.cycleTip").arg(
+                win.strings.t(win.isTransparentBar ? "bg.transparent" : (win.isGlassyBar ? "bg.glassy" : "bg.opaque"))
+              )
+              onClicked: win.host.cycleBarBackground()
+            }
+            Button {
               id: barStyleBtn
-              width: Style.space(42); height: Style.space(36)
+              width: Style.space(42); height: Style.space(34)
               foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.body
               bordered: true; selected: !!win.host && win.host.barStyle === "rail"
               horizontalPadding: 0; verticalPadding: 0
@@ -1209,7 +1241,7 @@ PanelWindow {
               onClicked: win.host.toggleBarStyle()
             }
             Button {
-              width: Style.space(42); height: Style.space(36)
+              width: Style.space(42); height: Style.space(34)
               foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.body
               bordered: true; horizontalPadding: 0; verticalPadding: 0
               text: "󰣇"
@@ -1217,7 +1249,7 @@ PanelWindow {
               onClicked: win.host.openOmarchyMenu()
             }
             Button {
-              width: Style.space(42); height: Style.space(36)
+              width: Style.space(42); height: Style.space(34)
               foreground: win.fg; accent: win.accent; fontFamily: win.fontFamily; fontSize: Style.font.body
               bordered: true; horizontalPadding: 0; verticalPadding: 0
               text: "×"

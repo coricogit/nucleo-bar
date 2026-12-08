@@ -64,8 +64,11 @@ Item {
     out.push({ label: "󰍬 " + strings.t("mode.call"), sub: "call voice mic superwhisper", cat: strings.t("cmd.catMode"), kind: "mode", arg: "call" })
     out.push({ label: "󰔎 " + strings.t("mode.chill"), sub: "chill night warm 3600k", cat: strings.t("cmd.catMode"), kind: "mode", arg: "chill" })
 
-    // Bar style & core audio/voice actions
+    // Bar style, background look & core audio/voice actions
     out.push({ label: "󰕰 " + (host.barStyle === "rail" ? strings.t("bar.switchToMonolith") : strings.t("bar.switchToRail")), sub: "bar style rail monolith", cat: strings.t("cmd.catSystem"), kind: "action", arg: "barStyle" })
+    out.push({ label: "󰂴 " + strings.t("bg.cmdPrefix").arg(strings.t("bg.opaque")), sub: "background opaque solid opaco", cat: strings.t("cmd.catSystem"), kind: "bg", arg: "opaque" })
+    out.push({ label: "󰂵 " + strings.t("bg.cmdPrefix").arg(strings.t("bg.glassy")), sub: "background glassy blur glass", cat: strings.t("cmd.catSystem"), kind: "bg", arg: "glassy" })
+    out.push({ label: "󰂷 " + strings.t("bg.cmdPrefix").arg(strings.t("bg.transparent")), sub: "background transparent none clear", cat: strings.t("cmd.catSystem"), kind: "bg", arg: "none" })
     out.push({ label: "󰍭 " + strings.t("mic.toggle"), sub: "mic mute pipewire", cat: strings.t("cmd.catToggle"), kind: "action", arg: "micMute" })
     out.push({ label: "󰍬 " + strings.t("voice.toggle"), sub: "superwhisper dictate", cat: strings.t("cmd.catFlow"), kind: "action", arg: "voice" })
     out.push({ label: "󰈊 " + strings.t("flow.colorPicker"), sub: "hyprpicker color", cat: strings.t("cmd.catCapture"), kind: "action", arg: "colorPicker" })
@@ -152,6 +155,8 @@ Item {
     if (!entry || !host) return
     if (entry.kind === "mode") {
       host.applyMode(entry.arg)
+    } else if (entry.kind === "bg") {
+      host.setBarBackground(entry.arg)
     } else if (entry.kind === "tab") {
       host.activeTab = entry.arg
     } else if (entry.kind === "plugin" || entry.kind === "widget") {
@@ -1398,47 +1403,97 @@ Item {
         }
       }
 
-      // Top Bar Style Selector Card (switch freely between Precision Rail C and Monolith A!)
+      // Top Bar Appearance Card: Layout (Precision Rail / Monolith) + Background (Opaque / Glassy / Transparent)
       BorderSurface {
         width: parent.width
-        implicitHeight: barPrefRow.implicitHeight + Style.space(18)
+        implicitHeight: barPrefCol.implicitHeight + Style.space(20)
         height: implicitHeight
         radius: Style.cornerRadius
         color: Style.normalFillFor(deck.fg, deck.accent)
         borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
 
-        Item {
-          id: barPrefRow
+        Column {
+          id: barPrefCol
           anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
           anchors.margins: Style.space(10)
-          implicitHeight: Math.max(bpLbl.implicitHeight, bpBtns.implicitHeight)
-          height: implicitHeight
+          spacing: Style.space(8)
 
-          Column {
-            id: bpLbl
-            anchors.left: parent.left; anchors.right: bpBtns.left; anchors.rightMargin: Style.space(10); anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.space(2)
-            Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg; text: "󰕰 " + deck.strings.t("bar.styleTitle") }
-            Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: deck.dim; text: deck.strings.t("bar.styleDesc") }
+          // Row 1: Top bar layout (Precision Rail vs Monolith)
+          Item {
+            width: parent.width
+            implicitHeight: Math.max(bpLbl.implicitHeight, bpBtns.implicitHeight)
+            height: implicitHeight
+
+            Column {
+              id: bpLbl
+              anchors.left: parent.left; anchors.right: bpBtns.left; anchors.rightMargin: Style.space(10); anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(2)
+              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg; text: "󰕰 " + deck.strings.t("bar.styleTitle") }
+              Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: deck.dim; text: deck.strings.t("bar.styleDesc") }
+            }
+
+            Row {
+              id: bpBtns
+              anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(6)
+              Button {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; selected: !!deck.host && deck.host.barStyle === "rail"
+                horizontalPadding: Style.space(10); verticalPadding: Style.space(4)
+                text: deck.strings.t("bar.styleRail")
+                onClicked: deck.host.setBarStyle("rail")
+              }
+              Button {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; selected: !!deck.host && deck.host.barStyle === "monolith"
+                horizontalPadding: Style.space(10); verticalPadding: Style.space(4)
+                text: deck.strings.t("bar.styleMonolith")
+                onClicked: deck.host.setBarStyle("monolith")
+              }
+            }
           }
 
-          Row {
-            id: bpBtns
-            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.space(6)
-            Button {
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-              bordered: true; selected: !!deck.host && deck.host.barStyle === "rail"
-              horizontalPadding: Style.space(10); verticalPadding: Style.space(5)
-              text: deck.strings.t("bar.styleRail")
-              onClicked: deck.host.setBarStyle("rail")
+          Rectangle { width: parent.width; height: Math.max(1, Style.spacing.hairline); color: deck.track }
+
+          // Row 2: Bar background (Opaque / Glassy / Transparent)
+          Item {
+            width: parent.width
+            implicitHeight: Math.max(bgLbl.implicitHeight, bgBtns.implicitHeight)
+            height: implicitHeight
+
+            Column {
+              id: bgLbl
+              anchors.left: parent.left; anchors.right: bgBtns.left; anchors.rightMargin: Style.space(10); anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(2)
+              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg; text: "󰂵 " + deck.strings.t("bg.title") }
+              Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: deck.dim; text: deck.strings.t("bg.desc") }
             }
-            Button {
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-              bordered: true; selected: !!deck.host && deck.host.barStyle === "monolith"
-              horizontalPadding: Style.space(10); verticalPadding: Style.space(5)
-              text: deck.strings.t("bar.styleMonolith")
-              onClicked: deck.host.setBarStyle("monolith")
+
+            Row {
+              id: bgBtns
+              anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(5)
+              Button {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; selected: !!deck.host && deck.host.barBackground === "opaque"
+                horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                text: deck.strings.t("bg.opaque")
+                onClicked: deck.host.setBarBackground("opaque")
+              }
+              Button {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; selected: !!deck.host && deck.host.barBackground === "glassy"
+                horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                text: deck.strings.t("bg.glassy")
+                onClicked: deck.host.setBarBackground("glassy")
+              }
+              Button {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; selected: !!deck.host && deck.host.barBackground === "none"
+                horizontalPadding: Style.space(8); verticalPadding: Style.space(4)
+                text: deck.strings.t("bg.transparent")
+                onClicked: deck.host.setBarBackground("none")
+              }
             }
           }
         }

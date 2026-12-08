@@ -38,6 +38,42 @@ Scope {
     var p = barConfig && barConfig.position ? String(barConfig.position) : "top"
     return (p === "bottom") ? "bottom" : "top"
   }
+  // Bar background look: "opaque" | "glassy" | "none" (transparent).
+  // Reads Omarchy's shell.json barConfig.background natively, with optimistic
+  // local state while `omarchy-bar background <look>` commits & syncs Hyprland blur.
+  property string _barBackgroundOverride: ""
+  property string _glassSyncedLook: ""
+  readonly property string barBackground: {
+    if (_barBackgroundOverride !== "") return _barBackgroundOverride
+    var cfg = barConfig || ({})
+    var b = cfg.background ? String(cfg.background) : (cfg.transparent === false ? "opaque" : "none")
+    if (b === "opaque" || b === "glassy" || b === "none") return b
+    return "opaque"
+  }
+  function _syncGlassForConfig() {
+    var cfg = barConfig || ({})
+    var b = cfg.background ? String(cfg.background) : (cfg.transparent === false ? "opaque" : "none")
+    if (b !== "opaque" && b !== "glassy" && b !== "none") b = "opaque"
+    if (_barBackgroundOverride !== "" && _barBackgroundOverride === b) _barBackgroundOverride = ""
+    if (b !== _glassSyncedLook) {
+      _glassSyncedLook = b
+      Quickshell.execDetached(["omarchy-bar", "sync-glass"])
+    }
+  }
+  function setBarBackground(look) {
+    var next = (look === "glassy" || look === "none") ? look : "opaque"
+    if (barBackground === next) return
+    _barBackgroundOverride = next
+    _glassSyncedLook = next
+    Quickshell.execDetached(["omarchy-bar", "background", next])
+    var labelKey = next === "glassy" ? "bg.glassy" : (next === "none" ? "bg.transparent" : "bg.opaque")
+    triggerFlash("󰂵", barStrings.t(labelKey), false, 1600)
+  }
+  function cycleBarBackground() {
+    var order = ["none", "glassy", "opaque"]
+    var idx = order.indexOf(barBackground)
+    setBarBackground(order[(idx + 1) % order.length])
+  }
   readonly property bool barHidden: userHidden
   readonly property int compactHeight: Math.max(Style.space(32), Style.bar.sizeHorizontal + Style.space(4))
   readonly property int edgeMargin: Math.max(4, Style.space(6))
@@ -1812,8 +1848,12 @@ Scope {
     _ensurePrimaryScreen()
     Qt.callLater(syncWidgetLists)
     Qt.callLater(refreshControlStates)
+    Qt.callLater(_syncGlassForConfig)
   }
-  onBarConfigChanged: Qt.callLater(syncWidgetLists)
+  onBarConfigChanged: {
+    Qt.callLater(syncWidgetLists)
+    Qt.callLater(_syncGlassForConfig)
+  }
   onBarWidgetRegistryChanged: Qt.callLater(syncWidgetLists)
 
   Connections {
@@ -2003,7 +2043,7 @@ Scope {
       barHidden: barRoot.barHidden
       barSize: barRoot.compactHeight + barRoot.edgeMargin
       sessionLocked: !!(barRoot.shell && barRoot.shell.sessionLocked)
-      transparent: false
+      transparent: barRoot.barBackground === "none"
       activePopout: barRoot.activePopout
       clickTargets: barRoot.clickTargets
       layoutConfig: barRoot.barConfig && barRoot.barConfig.layout ? barRoot.barConfig.layout : ({})
@@ -2158,6 +2198,8 @@ Scope {
       if (name) barRoot.toggleExpand(name, "cmd")
     }
     function toggleBarStyle(): void { barRoot.toggleBarStyle() }
+    function setBackground(look: string): void { barRoot.setBarBackground(look) }
+    function cycleBackground(): void { barRoot.cycleBarBackground() }
     function mode(name: string): void { barRoot.applyMode(name) }
     function collapse(): void { barRoot.collapseAll() }
   }
