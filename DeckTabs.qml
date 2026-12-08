@@ -88,6 +88,10 @@ Item {
     out.push({ label: "󰐲 " + strings.t("flow.qr"), sub: "QR Capture", cat: strings.t("cmd.catCapture"), kind: "action", arg: "qr" })
     out.push({ label: "󰔟 " + strings.t("flow.timer25"), sub: "Pomodoro 25m", cat: strings.t("cmd.catFlow"), kind: "action", arg: "pomo25" })
     out.push({ label: "󰔟 " + strings.t("flow.timer5"), sub: "Timer 5m", cat: strings.t("cmd.catFlow"), kind: "action", arg: "pomo5" })
+    if (host.pomoRunning) {
+      out.push({ label: "󰒭 " + strings.t("flow.timerSkip"), sub: "Pomodoro skip", cat: strings.t("cmd.catFlow"), kind: "action", arg: "pomoSkip" })
+      out.push({ label: "󰓛 " + strings.t("flow.timerStop"), sub: "Pomodoro stop", cat: strings.t("cmd.catFlow"), kind: "action", arg: "pomoStop" })
+    }
     out.push({ label: "󰑓 " + strings.t("cmd.reloadHypr"), sub: "hyprctl reload", cat: strings.t("cmd.catSystem"), kind: "action", arg: "reload" })
     out.push({ label: "󰣇 " + strings.t("action.menu"), sub: "Omarchy Menu", cat: strings.t("cmd.catSystem"), kind: "action", arg: "menu" })
     for (var ws = 1; ws <= 5; ws++) {
@@ -145,6 +149,8 @@ Item {
       else if (entry.arg === "qr") host.runCapture("omarchy-capture-qr")
       else if (entry.arg === "pomo25") host.startPomoMinutes(25)
       else if (entry.arg === "pomo5") host.startPomoMinutes(5)
+      else if (entry.arg === "pomoSkip") { host.skipPomo(); host.collapseAll() }
+      else if (entry.arg === "pomoStop") { host.resetPomo(); host.collapseAll() }
       else if (entry.arg === "reload") host.reloadHyprland()
       else if (entry.arg === "menu") { host.collapseAll(); Quickshell.execDetached(["omarchy-menu"]) }
     }
@@ -952,7 +958,7 @@ Item {
         // Focus Timer Card (detaches to Magnetic Satellite Pill!)
         BorderSurface {
           width: parent.halfW
-          height: pomoCol.implicitHeight + Style.space(16)
+          height: Math.max(pomoCol.implicitHeight, captureCol.implicitHeight) + Style.space(16)
           radius: Style.cornerRadius
           color: Style.normalFillFor(deck.fg, deck.accent)
           borderSpec: Border.flat(deck.host.pomoRunning ? deck.accentSolid : deck.track, Math.max(1, Style.spacing.hairline))
@@ -966,7 +972,14 @@ Item {
             Item {
               width: parent.width; implicitHeight: ph1.implicitHeight
               PanelSectionHeader { id: ph1; anchors.left: parent.left; text: deck.strings.t("flow.timer"); foreground: deck.fg; fontFamily: deck.fontFamily }
-              Text { anchors.right: parent.right; anchors.baseline: ph1.baseline; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1); color: deck.dim; text: deck.host.pomoRunning ? deck.strings.t("flow.running") : deck.strings.t("flow.ready") }
+              Text {
+                anchors.right: parent.right; anchors.baseline: ph1.baseline
+                textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 1)
+                color: deck.host.pomoRunning ? deck.accentSolid : deck.dim
+                text: deck.host.pomoRunning
+                  ? deck.strings.t(deck.host.pomoPhase === "break" ? "flow.break" : "flow.focus").arg(Commons.I18n.formatNumber(deck.host.pomoRound, 0))
+                  : deck.strings.t("flow.ready")
+              }
             }
 
             Text {
@@ -987,12 +1000,30 @@ Item {
                 onClicked: deck.host.togglePomo()
               }
               Button {
+                visible: deck.host.pomoRunning
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(3)
+                text: "󰒭"
+                tooltipText: deck.strings.t("flow.skip")
+                onClicked: deck.host.skipPomo()
+              }
+              Button {
+                visible: deck.host.pomoRunning
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(3)
+                text: "󰓛"
+                tooltipText: deck.strings.t("flow.reset")
+                onClicked: deck.host.resetPomo()
+              }
+              Button {
+                visible: !deck.host.pomoRunning
                 foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
                 bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(3)
                 text: "25m"
                 onClicked: deck.host.setPomoMinutes(25)
               }
               Button {
+                visible: !deck.host.pomoRunning
                 foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
                 bordered: true; horizontalPadding: Style.space(7); verticalPadding: Style.space(3)
                 text: "5m"

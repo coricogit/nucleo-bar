@@ -27,9 +27,12 @@ Scope {
   property var barConfig: ({})
 
   readonly property string home: Quickshell.env("HOME")
+  readonly property string runtimeRoot: Quickshell.env("XDG_RUNTIME_DIR") || ("/run/user/" + (Quickshell.env("UID") || "1000"))
   readonly property string stateRoot: Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")
   readonly property string stateDir: stateRoot + "/corico.nucleo-bar"
   readonly property string prefsPath: stateDir + "/prefs.json"
+  readonly property string kbStateDir: stateRoot + "/corico.keyboard"
+  readonly property string pomoPath: kbStateDir + "/pomodoro.json"
   readonly property string fontFamily: Style.font.family
   readonly property string position: {
     var p = barConfig && barConfig.position ? String(barConfig.position) : "top"
@@ -254,33 +257,186 @@ Scope {
     }
   }
 
-  // ---------- Focus Timer (Pomodoro -> Detached Satellite Pill!) ----------
+  // ---------- Unified Focus Timer (Pomodoro synced across Núcleo Bar, Keyboard RGB & Mini Screen) ----------
   property bool pomoRunning: false
+  property string pomoPhase: "focus"     // "focus" | "break"
+  property int pomoRound: 1
+  property double pomoEndsAt: 0          // wall-clock unix seconds (immune to suspend drift)
   property int pomoPresetSec: 25 * 60
   property int pomoSeconds: 25 * 60
+  property string _pendingPomoPayload: ""
+  property bool _pendingPomoClear: false
+
+  Process {
+    id: pomoWriter
+    onExited: {
+      if (barRoot._pendingPomoClear) {
+        barRoot._pendingPomoClear = false
+        barRoot._pendingPomoPayload = ""
+        barRoot._unlinkPomoNow()
+      } else if (barRoot._pendingPomoPayload !== "") {
+        var next = barRoot._pendingPomoPayload
+        barRoot._pendingPomoPayload = ""
+        barRoot._writePomoNow(next)
+      }
+    }
+  }
+  function _writePomoNow(payload) {
+    pomoWriter.command = [
+      "python3", "-B", "-c",
+      "import os, sys, tempfile; p = sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); "
+      + "fd, tmp = tempfile.mkstemp(dir=os.path.dirname(p), prefix='.pomodoro.', suffix='.tmp'); "
+      + "os.write(fd, sys.argv[2].encode()); os.close(fd); os.replace(tmp, p)",
+      pomoPath, payload
+    ]
+    pomoWriter.running = true
+  }
+  function _unlinkPomoNow() {
+    pomoWriter.command = [
+      "python3", "-B", "-c",
+      "import os, sys\ntry:\n os.unlink(sys.argv[1])\nexcept FileNotFoundError:\n pass",
+      pomoPath
+    ]
+    pomoWriter.running = true
+  }
+  function _syncPomoFile(active, startedAt, endsAt, phase, round) {
+    if (!active) {
+      if (pomoWriter.running) { _pendingPomoClear = true; _pendingPomoPayload = "" }
+      else _unlinkPomoNow()
+      return
+    }
+    var payload = JSON.stringify({
+      phase: phase || "focus",
+      round: Math.max(1, Number(round) || 1),
+      startedAt: startedAt,
+      endsAt: endsAt
+    }, null, 2)
+    if (pomoWriter.running) { _pendingPomoClear = false; _pendingPomoPayload = payload }
+    else _writePomoNow(payload)
+  }
+
+  function loadSharedPomodoro(rawText) {
+    var s = String(rawText || "").trim()
+    if (!s) {
+      if (pomoRunning && pomoEndsAt > 0) {
+        pomoRunning = false
+        pomoEndsAt = 0
+        pomoSeconds = pomoPresetSec
+        pomoFinishGrace.stop()
+      }
+      return
+    }
+    try {
+      var d = JSON.parse(s)
+      if (!d || (d.phase !== "focus" && d.phase !== "break")) return
+      var ends = Number(d.endsAt) || 0
+      var now = Date.now() / 1000
+      if (ends <= now) {
+        if (pomoRunning) {
+          pomoRunning = false
+          pomoEndsAt = 0
+          pomoSeconds = 0
+        }
+        return
+      }
+      var phaseChanged = pomoRunning && pomoPhase !== d.phase
+      pomoPhase = d.phase
+      pomoRound = Math.max(1, Number(d.round) || 1)
+      pomoEndsAt = ends
+      pomoSeconds = Math.max(1, Math.ceil(ends - now))
+      pomoRunning = true
+      pomoFinishGrace.stop()
+      if (phaseChanged) {
+        triggerFlash(pomoPhase === "break" ? "󰅶" : "󰔟",
+          barStrings.t(pomoPhase === "break" ? "flow.break" : "flow.focus").arg(Commons.I18n.formatNumber(pomoRound, 0)),
+          false, 2200)
+      }
+    } catch (e) {}
+  }
+
+  FileView {
+    id: pomoFile
+    path: barRoot.pomoPath
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: barRoot.loadSharedPomodoro(text())
+    onLoadFailed: barRoot.loadSharedPomodoro("")
+  }
+
+  function _startPomoDuration(sec, phase, round) {
+    var now = Date.now() / 1000
+    pomoPhase = phase || "focus"
+    pomoRound = Math.max(1, round || 1)
+    pomoSeconds = Math.max(1, Math.round(sec))
+    pomoEndsAt = now + pomoSeconds
+    pomoRunning = true
+    pomoFinishGrace.stop()
+    _syncPomoFile(true, now, pomoEndsAt, pomoPhase, pomoRound)
+  }
 
   function togglePomo() {
-    if (!pomoRunning && pomoSeconds <= 0) pomoSeconds = pomoPresetSec
-    pomoRunning = !pomoRunning
     if (pomoRunning) {
+      pomoRunning = false
+      pomoEndsAt = 0
+      pomoFinishGrace.stop()
+      _syncPomoFile(false)
+    } else {
+      var sec = pomoSeconds > 0 ? pomoSeconds : pomoPresetSec
+      _startPomoDuration(sec, pomoPhase, pomoRound)
       triggerFlash("󰔟", barStrings.t("flash.timerStart"), false, 1400)
     }
   }
   function setPomoMinutes(mins) {
     pomoPresetSec = Math.max(60, mins * 60)
     pomoSeconds = pomoPresetSec
+    pomoPhase = mins <= 10 ? "break" : "focus"
     pomoRunning = false
+    pomoEndsAt = 0
+    pomoFinishGrace.stop()
+    _syncPomoFile(false)
   }
   function startPomoMinutes(mins) {
     pomoPresetSec = Math.max(60, mins * 60)
-    pomoSeconds = pomoPresetSec
-    pomoRunning = true
+    var phase = mins <= 10 ? "break" : "focus"
+    _startPomoDuration(pomoPresetSec, phase, phase === "focus" ? 1 : pomoRound)
     collapseAll()
-    triggerFlash("󰔟", barStrings.t("flash.timerStart"), false, 1400)
+    triggerFlash(phase === "break" ? "󰅶" : "󰔟", barStrings.t("flash.timerStart"), false, 1400)
+  }
+  function skipPomo() {
+    if (!pomoRunning) return
+    if (pomoPhase === "focus") {
+      _startPomoDuration(5 * 60, "break", pomoRound)
+      triggerFlash("󰅶", barStrings.t("flow.break").arg(Commons.I18n.formatNumber(pomoRound, 0)), false, 1800)
+    } else {
+      _startPomoDuration(25 * 60, "focus", pomoRound + 1)
+      triggerFlash("󰔟", barStrings.t("flow.focus").arg(Commons.I18n.formatNumber(pomoRound, 0)), false, 1800)
+    }
   }
   function resetPomo() {
     pomoRunning = false
+    pomoEndsAt = 0
+    pomoPhase = "focus"
+    pomoRound = 1
     pomoSeconds = pomoPresetSec
+    pomoFinishGrace.stop()
+    _syncPomoFile(false)
+  }
+
+  // Wait briefly after hitting 0 so corico.keyboard/ambient.py can advance focus->break
+  // without firing a duplicate notification; if still at 0, finish locally.
+  Timer {
+    id: pomoFinishGrace
+    interval: 1800
+    onTriggered: {
+      if (barRoot.pomoRunning && barRoot.pomoSeconds <= 0) {
+        barRoot.pomoRunning = false
+        barRoot.pomoEndsAt = 0
+        barRoot._syncPomoFile(false)
+        barRoot.triggerFlash("󰔟", barStrings.t("flash.timerDone"), false, 3500)
+        Quickshell.execDetached(["omarchy-notification-send", "--app-name", "Núcleo Bar", "-g", "󰔟", barStrings.t("flash.timerDone")])
+      }
+    }
   }
 
   Timer {
@@ -288,13 +444,12 @@ Scope {
     running: barRoot.pomoRunning
     repeat: true
     onTriggered: {
-      if (barRoot.pomoSeconds > 1) {
-        barRoot.pomoSeconds -= 1
-      } else {
-        barRoot.pomoSeconds = 0
-        barRoot.pomoRunning = false
-        barRoot.triggerFlash("󰔟", barStrings.t("flash.timerDone"), false, 3500)
-        Quickshell.execDetached(["notify-send", "-a", "Núcleo Bar", barStrings.t("flash.timerDone")])
+      var now = Date.now() / 1000
+      var left = barRoot.pomoEndsAt > 0 ? Math.max(0, Math.ceil(barRoot.pomoEndsAt - now)) : Math.max(0, barRoot.pomoSeconds - 1)
+      barRoot.pomoSeconds = left
+      if (left <= 0 && !pomoFinishGrace.running) {
+        pomoFile.reload()
+        pomoFinishGrace.start()
       }
     }
   }
@@ -512,7 +667,207 @@ Scope {
     recentNotifications = []
   }
 
-  // ---------- Live Telemetry (CPU, GPU, RAM + GB, Temps, Net RX/TX) ----------
+  // ---------- Shared Telemetry (consumes corico.nucleo/reading.json when active; zero duplicate nvidia-smi!) ----------
+  property var nucleoReading: null
+  property double nucleoReadingAt: 0
+  function hasFreshNucleo() {
+    return !!nucleoReading && (Date.now() / 1000 - nucleoReadingAt) <= 15
+  }
+
+  function _formatNetBps(bps) {
+    if (bps >= 1024 * 1024) return (bps / (1024 * 1024)).toFixed(1) + " MB/s"
+    return Math.round(bps / 1024) + " KB/s"
+  }
+
+  function ingestNucleoReading(rawText) {
+    var s = String(rawText || "").trim()
+    if (!s) return
+    try {
+      var r = JSON.parse(s)
+      if (!r || typeof r !== "object" || typeof r.cpu !== "number") return
+      var ts = Number(r.t) || (Date.now() / 1000)
+      if ((Date.now() / 1000) - ts > 30) return
+      nucleoReading = r
+      nucleoReadingAt = ts
+      cpuPct = Math.max(0, Math.min(100, Math.round(r.cpu)))
+      if (typeof r.cpuTemp === "number" && r.cpuTemp > 0) cpuTempC = Math.round(r.cpuTemp)
+      if (r.ram && typeof r.ram === "object") {
+        if (typeof r.ram.pct === "number") ramPct = Math.max(0, Math.min(100, Math.round(r.ram.pct)))
+        if (typeof r.ram.used === "number") ramUsedText = (r.ram.used / (1024 * 1024 * 1024)).toFixed(1) + "G"
+      }
+      if (r.gpu && typeof r.gpu === "object" && typeof r.gpu.util === "number") {
+        gpuPct = Math.max(0, Math.min(100, Math.round(r.gpu.util)))
+        if (typeof r.gpu.temp === "number") gpuTempC = Math.max(0, Math.round(r.gpu.temp))
+      } else {
+        gpuPct = -1
+      }
+      if (r.net && typeof r.net === "object") {
+        var bps = Math.max(0, (Number(r.net.down) || 0) + (Number(r.net.up) || 0))
+        netSpeedText = _formatNetBps(bps)
+        netActivityFrac = bps < 1024 ? 0.04 : Math.max(0.06, Math.min(1.0, Math.log(1 + bps / 1024) / Math.log(32000)))
+      }
+    } catch (e) {}
+  }
+
+  FileView {
+    id: nucleoDirWatch
+    path: barRoot.runtimeRoot + "/corico.nucleo"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: nucleoReadingFile.reload()
+  }
+  FileView {
+    id: nucleoReadingFile
+    path: barRoot.runtimeRoot + "/corico.nucleo/reading.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: barRoot.ingestNucleoReading(text())
+  }
+
+  // ---------- Zero-subprocess Live Plugin Card State Watchers ----------
+  property var _clauditoView: null
+  property int _clauditoFivePct: -1
+  property int _clauditoWeekPct: -1
+  property int _mousePct: -1
+  property bool _mouseCharging: false
+  property int _mouseRuleCount: 0
+  property bool _kbOn: true
+  property string _kbMode: ""
+  property string _kbColor: ""
+  property bool _kbThemeSync: true
+  property string _miniResPath: ""
+  property string _monitorGameScene: ""
+
+  FileView {
+    path: barRoot.runtimeRoot + "/claudito"
+    watchChanges: true; printErrors: false
+    onFileChanged: { clauditoViewFile.reload(); clauditoStatusFile.reload() }
+  }
+  FileView {
+    id: clauditoViewFile
+    path: barRoot.runtimeRoot + "/claudito/view.json"
+    watchChanges: true; printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        var v = JSON.parse(text())
+        barRoot._clauditoView = v && typeof v === "object" ? v : null
+      } catch (e) { barRoot._clauditoView = null }
+    }
+    onLoadFailed: barRoot._clauditoView = null
+  }
+  FileView {
+    id: clauditoStatusFile
+    path: barRoot.runtimeRoot + "/claudito/statusline.json"
+    watchChanges: true; printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        var d = JSON.parse(text())
+        var rl = d && d.rate_limits ? d.rate_limits : null
+        var fh = rl && rl.five_hour ? rl.five_hour : null
+        var sd = rl && rl.seven_day ? rl.seven_day : null
+        var now = Date.now() / 1000
+        barRoot._clauditoFivePct = fh && typeof fh.used_percentage === "number"
+          ? ((fh.resets_at && fh.resets_at <= now) ? 0 : Math.round(fh.used_percentage)) : -1
+        barRoot._clauditoWeekPct = sd && typeof sd.used_percentage === "number"
+          ? ((sd.resets_at && sd.resets_at <= now) ? 0 : Math.round(sd.used_percentage)) : -1
+      } catch (e) {}
+    }
+  }
+
+  FileView {
+    id: mouseBattWatch
+    path: barRoot.stateRoot + "/corico.mouse/battery.json"
+    watchChanges: true; printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        var raw = JSON.parse(text())
+        var s = raw && Array.isArray(raw.samples) ? raw.samples : []
+        if (s.length > 0 && Array.isArray(s[s.length - 1]) && s[s.length - 1].length >= 3) {
+          barRoot._mousePct = Math.max(0, Math.min(100, Math.round(Number(s[s.length - 1][1]))))
+          barRoot._mouseCharging = s[s.length - 1][2] === true
+        }
+      } catch (e) {}
+    }
+  }
+  FileView {
+    id: mouseRulesWatch
+    path: barRoot.stateRoot + "/corico.mouse/dpi-rules.json"
+    watchChanges: true; printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        var raw = JSON.parse(text())
+        var r = raw && raw.rules && typeof raw.rules === "object" ? raw.rules : {}
+        barRoot._mouseRuleCount = Object.keys(r).length
+      } catch (e) { barRoot._mouseRuleCount = 0 }
+    }
+  }
+
+  FileView {
+    id: kbDirWatch
+    path: barRoot.kbStateDir
+    watchChanges: true; printErrors: false
+    onFileChanged: { pomoFile.reload(); kbPowerFile.reload(); kbLastFile.reload(); kbThemeFile.reload() }
+  }
+  FileView {
+    id: kbPowerFile
+    path: barRoot.kbStateDir + "/power.json"
+    watchChanges: true; printErrors: false
+    onFileChanged: reload()
+    onLoaded: { try { var d = JSON.parse(text()); barRoot._kbOn = !(d && d.on === false) } catch (e) {} }
+  }
+  FileView {
+    id: kbLastFile
+    path: barRoot.kbStateDir + "/last.json"
+    watchChanges: true; printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        var d = JSON.parse(text())
+        if (d && typeof d === "object") {
+          barRoot._kbMode = String(d.mode || "").slice(0, 20)
+          barRoot._kbColor = String(d.color || "").replace(/^#/, "").toUpperCase().slice(0, 6)
+        }
+      } catch (e) {}
+    }
+  }
+  FileView {
+    id: kbThemeFile
+    path: barRoot.kbStateDir + "/theme.json"
+    watchChanges: true; printErrors: false
+    onFileChanged: reload()
+    onLoaded: { try { var d = JSON.parse(text()); barRoot._kbThemeSync = !(d && d.sync === false) } catch (e) {} }
+  }
+
+  FileView {
+    id: miniIniFile
+    path: barRoot.home + "/.config/AppotechLCD/settings.ini"
+    watchChanges: true; printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      var m = String(text() || "").match(/^\s*ResPath\s*=\s*(.*)$/m)
+      barRoot._miniResPath = m ? m[1].trim() : ""
+    }
+  }
+
+  FileView {
+    id: monitorGameFile
+    path: barRoot.stateRoot + "/corico.monitor/game.json"
+    watchChanges: true; printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        var d = JSON.parse(text())
+        barRoot._monitorGameScene = (d && d.active === true && d.scene) ? String(d.scene).slice(0, 24) : ""
+      } catch (e) { barRoot._monitorGameScene = "" }
+    }
+  }
+
+  // ---------- Live Telemetry (CPU, GPU, RAM + GB, Temps, Net RX/TX — standalone fallback when corico.nucleo isn't running) ----------
   property int cpuPct: 0
   property int ramPct: 0
   property string ramUsedText: "0G"
@@ -563,6 +918,7 @@ Scope {
   }
 
   function sampleSystem() {
+    if (hasFreshNucleo()) return
     statFile.reload()
     var st = statFile.text()
     if (st) {
@@ -775,15 +1131,85 @@ Scope {
     onTriggered: barRoot.refreshVolume()
   }
 
+  function _fmtMinSec(sec) {
+    var s = Math.max(0, Math.floor(sec || 0))
+    var m = Math.floor(s / 60)
+    var r = s % 60
+    return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r
+  }
+
   function pluginLiveSubtitle(id, fallbackDesc) {
     var k = String(id || "").toLowerCase()
+    var now = Date.now() / 1000
     if (k === "corico.nucleo") {
+      if (hasFreshNucleo() && nucleoReading) {
+        if (nucleoReading.live && typeof nucleoReading.live.seconds === "number")
+          return "● " + barStrings.t("live.live").arg(_fmtMinSec(nucleoReading.live.seconds))
+        if (Array.isArray(nucleoReading.over) && nucleoReading.over.length > 0) {
+          var ov = nucleoReading.over[0]
+          return "⚠ " + String(ov.key || "").toUpperCase() + " " + Commons.I18n.formatNumber(ov.value, 0)
+        }
+        if (nucleoReading.dndUntil && nucleoReading.dndUntil > now)
+          return barStrings.t("live.quiet").arg(Commons.I18n.formatNumber(Math.max(1, Math.ceil((nucleoReading.dndUntil - now) / 60)), 0))
+        if (nucleoReading.turboUntil && nucleoReading.turboUntil > now)
+          return barStrings.t("live.turbo").arg(Commons.I18n.formatNumber(Math.max(1, Math.ceil((nucleoReading.turboUntil - now) / 60)), 0))
+        var prof = nucleoReading.powerProfile ? (" · " + String(nucleoReading.powerProfile)) : ""
+        return barStrings.t("cpu") + " " + Commons.I18n.formatNumber(cpuPct, 0) + "%"
+          + (cpuTempC > 0 ? (" · " + Commons.I18n.formatNumber(cpuTempC, 0) + "°C") : "") + prof
+      }
       return barStrings.t("cpu") + " " + Commons.I18n.formatNumber(cpuPct, 0) + "%"
         + (cpuTempC > 0 ? (" · " + Commons.I18n.formatNumber(cpuTempC, 0) + "°C") : "")
     }
+    if (k === "corico.claudito") {
+      var parts = []
+      if (_clauditoView && _clauditoView.mode === "waiting") {
+        parts.push(barStrings.t("live.waiting") + (_clauditoView.project ? (" · " + String(_clauditoView.project).slice(0, 14)) : ""))
+      } else if (_clauditoView && _clauditoView.mode && _clauditoView.mode !== "sleep" && _clauditoView.mode !== "idle") {
+        parts.push(String(_clauditoView.project || _clauditoView.mode).slice(0, 18))
+      }
+      if (_clauditoFivePct >= 0) parts.push("5h " + Commons.I18n.formatNumber(_clauditoFivePct, 0) + "%")
+      if (_clauditoWeekPct >= 0 && parts.length < 2) parts.push("7d " + Commons.I18n.formatNumber(_clauditoWeekPct, 0) + "%")
+      if (parts.length > 0) return parts.join(" · ")
+      if (_clauditoView) return barStrings.t("live.idle")
+    }
+    if (k === "corico.mouse" && _mousePct >= 0) {
+      var bat = (_mouseCharging ? "⚡ " : "") + Commons.I18n.formatNumber(_mousePct, 0) + "%"
+      return _mouseRuleCount > 0
+        ? (bat + " · " + barStrings.tn("live.rules", _mouseRuleCount).arg(Commons.I18n.formatNumber(_mouseRuleCount, 0)))
+        : bat
+    }
+    if (k === "corico.keyboard") {
+      if (pomoRunning) {
+        return barStrings.t(pomoPhase === "break" ? "flow.break" : "flow.focus").arg(Commons.I18n.formatNumber(pomoRound, 0))
+          + " · " + _fmtMinSec(pomoSeconds)
+      }
+      if (!_kbOn) return barStrings.t("live.off")
+      if (_kbMode || _kbColor) {
+        var col = _kbThemeSync ? barStrings.t("live.theme") : (_kbColor ? ("#" + _kbColor) : "")
+        return (_kbMode ? _kbMode : "") + (_kbMode && col ? " · " : "") + col
+      }
+    }
+    if (k === "corico.minipantalla" && _miniResPath) {
+      var base = _miniResPath.split("/").pop() || ""
+      var stem = base.replace(/\.[^.]+$/, "")
+      if (_miniResPath.indexOf("/corico.minipantalla/esferas/") >= 0) {
+        var fKey = "face." + stem
+        var fLabel = barStrings.t(fKey)
+        return barStrings.t("live.face").arg(fLabel === fKey ? stem : fLabel)
+      }
+      if (base) return base.slice(0, 26)
+    }
     if (k === "corico.monitor") {
       var n = (Quickshell.screens || []).length
-      return barStrings.t("monitor.count").arg(Commons.I18n.formatNumber(n, 0))
+      var monTxt = barStrings.t("monitor.count").arg(Commons.I18n.formatNumber(n, 0))
+      return _monitorGameScene ? (monTxt + " · " + barStrings.t("live.game").arg(_monitorGameScene)) : monTxt
+    }
+    if (k === "corico.perifericos") {
+      var pParts = []
+      if (_mousePct >= 0) pParts.push("󰍽 " + Commons.I18n.formatNumber(_mousePct, 0) + "%")
+      pParts.push("󰌌 " + (_kbOn ? (_kbThemeSync ? barStrings.t("live.theme") : "ON") : barStrings.t("live.off")))
+      pParts.push("󰍹 " + Commons.I18n.formatNumber((Quickshell.screens || []).length, 0))
+      return pParts.join(" · ")
     }
     return fallbackDesc || id
   }
@@ -804,6 +1230,17 @@ Scope {
       refreshControlStates()
       sampleSystem()
       notifHistoryFile.reload()
+      pomoFile.reload()
+      nucleoReadingFile.reload()
+      clauditoViewFile.reload()
+      clauditoStatusFile.reload()
+      mouseBattWatch.reload()
+      mouseRulesWatch.reload()
+      kbPowerFile.reload()
+      kbLastFile.reload()
+      kbThemeFile.reload()
+      miniIniFile.reload()
+      monitorGameFile.reload()
     }
   }
   function collapseAll() { expandedScreen = "" }
@@ -959,11 +1396,11 @@ Scope {
     var k = String(id || "").toLowerCase()
     if (k.indexOf("claudito") >= 0) return "󰚩"
     if (k.indexOf("nucleo") >= 0) return "󰓅"
-    if (k.indexOf("perifericos") >= 0) return "󰍽"
+    if (k.indexOf("perifericos") >= 0) return "󰾰"
     if (k.indexOf("superwhisper") >= 0) return "󰍬"
     if (k.indexOf("keyboard") >= 0) return "󰌌"
     if (k.indexOf("mouse") >= 0) return "󰍽"
-    if (k.indexOf("minipantalla") >= 0) return "󰹑"
+    if (k.indexOf("minipantalla") >= 0) return "󰋩"
     if (k.indexOf("monitor") >= 0) return "󰍹"
     return "󰐱"
   }

@@ -1086,7 +1086,7 @@ PanelWindow {
               ? (win.host && win.host.gpuPct >= 90
                   ? ("󰓅 GPU " + Commons.I18n.formatNumber(win.host.gpuPct, 0) + "%")
                   : ("󰓅 CPU " + Commons.I18n.formatNumber(win.host ? win.host.cpuPct : 0, 0) + "%"))
-              : ("󰔟 " + win.formatDuration(win.host ? win.host.pomoSeconds : 0)))
+              : ((win.host && win.host.pomoPhase === "break" ? "󰅶 " : "󰔟 ") + win.formatDuration(win.host ? win.host.pomoSeconds : 0)))
         }
       }
 

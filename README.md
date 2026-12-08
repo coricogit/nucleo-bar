@@ -15,8 +15,8 @@ The centered capsule **is** the entire bar — clicking it smoothly morphs into 
   - **Smart Multi-Monitor Mode**: full Dynamic Island on the primary monitor (stable across mouse focus switches), sleek minimalist capsule on secondary monitors (toggleable in 1 click).
 - **4-View Expanded Command Deck** (`Tab` / `Shift+Tab` to cycle, `/` for `⌘ CMD`):
   - **`◈ DECK`**: Workspaces + layout toggle + pop window, Media Studio with live spectrum visualizer & clean PipeWire output sink switcher, dual Volume & Night Warmth (`2800K–6500K`) sliders, 6 quick Omarchy toggles, and a live clickable 4-cell CPU/GPU/RAM/NET telemetry ribbon.
-  - **`⬡ PLUGINS`**: 2-column plugin cards for every installed plugin with 1-click `●/○` (or right-click) capsule pinning persisted to `~/.local/state/corico.nucleo-bar/prefs.json` + balanced Omarchy Bar Widgets shelf (works on secondary monitors too).
-  - **`◎ FLOW`**: Built-in Focus Timer (detaches to Satellite Pill), 4 quick Omarchy captures (`Region`, `OCR`, `Video`, `QR`), and a deduplicated live Notifications feed with persistent Clear.
+  - **`⬡ PLUGINS`**: 2-column plugin cards with live zero-subprocess telemetry subtitles (Núcleo, Claudito, Mouse, RGB Keyboard, Mini Screen, Display, Peripherals), 1-click `●/○` (or right-click) capsule pinning persisted to `~/.local/state/corico.nucleo-bar/prefs.json` + balanced Omarchy Bar Widgets shelf (works on secondary monitors too).
+  - **`◎ FLOW`**: Unified Focus Timer (wall-clock synced via `~/.local/state/corico.keyboard/pomodoro.json` across the Detached Satellite Pill, Akko keyboard RGB strips, and USB mini screen), 4 quick Omarchy captures (`Region`, `OCR`, `Video`, `QR`), and a deduplicated live Notifications feed with persistent Clear.
   - **`⌘ CMD`**: Integrated Command Palette to search and run plugins, widgets, workspaces, toggles, captures, Hyprland reload, and timers right from the island.
 
 ## Installation (Omarchy)
