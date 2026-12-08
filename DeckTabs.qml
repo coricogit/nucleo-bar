@@ -66,9 +66,11 @@ Item {
         arg: p.id
       })
     }
+    var nonPanel = ({ "omarchy.keyboard-layout": true, "omarchy.tray": true, "omarchy.indicators": true, "omarchy.system-update": true })
     var sysW = host.expandedSystemWidgets || []
     for (var j = 0; j < sysW.length; j++) {
       var wid = sysW[j].id
+      if (nonPanel[wid]) continue
       out.push({
         label: host.widgetDisplayName(wid),
         sub: wid,
@@ -94,7 +96,7 @@ Item {
     }
     out.push({ label: "󰑓 " + strings.t("cmd.reloadHypr"), sub: "hyprctl reload", cat: strings.t("cmd.catSystem"), kind: "action", arg: "reload" })
     out.push({ label: "󰣇 " + strings.t("action.menu"), sub: "Omarchy Menu", cat: strings.t("cmd.catSystem"), kind: "action", arg: "menu" })
-    for (var ws = 1; ws <= 5; ws++) {
+    for (var ws = 1; ws <= 10; ws++) {
       out.push({
         label: strings.t("cmd.workspace").arg(Commons.I18n.formatNumber(ws, 0)),
         sub: "workspace " + ws,
@@ -945,7 +947,12 @@ Item {
           spacing: Style.spacing.sm
 
           Repeater {
-            model: !deck.win.isFullIsland && deck.host ? deck.host.expandedSystemWidgets : []
+            model: !deck.win.isFullIsland && deck.host
+              ? deck.host.expandedSystemWidgets.filter(function(w) {
+                  return w.id !== "omarchy.keyboard-layout" && w.id !== "omarchy.tray"
+                    && w.id !== "omarchy.indicators" && w.id !== "omarchy.system-update"
+                })
+              : []
             Button {
               required property var modelData
               foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.bodySmall

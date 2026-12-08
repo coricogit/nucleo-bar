@@ -45,7 +45,10 @@ Item {
           height: Math.max(2, Math.round(parent.height * wave))
           radius: Style.cornerRadius > 0 ? Math.min(width / 2, 2) : 0
           color: (index / Math.max(1, spec.barCount)) <= spec.progress ? spec.fillColor : spec.dimColor
-          Behavior on height { NumberAnimation { duration: Style.duration(95); easing.type: Easing.OutCubic } }
+          Behavior on height {
+            enabled: spec.visible && spec.active
+            NumberAnimation { duration: Style.duration(95); easing.type: Easing.OutCubic }
+          }
         }
       }
     }

@@ -447,7 +447,7 @@ PanelWindow {
     anchors.bottomMargin: win.edge === "bottom" ? win.edgePad : 0
     spacing: win.showSatellite ? Style.space(8) : 0
     opacity: win.expanded ? 0 : 1
-    visible: opacity > 0.01
+    visible: !win.expanded || opacity > 0.01
     Behavior on opacity { NumberAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic } }
 
     // -------------------- COMPACT MONOLITH DYNAMIC ISLAND (rock-solid, zero hover jumps) --------------------
@@ -690,6 +690,7 @@ PanelWindow {
                 Repeater {
                   model: [0, 1, 2, 3]
                   Rectangle {
+                    id: eqBar
                     required property int index
                     width: Math.max(2, Style.space(2))
                     height: Style.space(7)
@@ -699,6 +700,7 @@ PanelWindow {
                     SequentialAnimation on height {
                       running: win.visible && !win.underFullscreen && !win.expanded && win.isPlaying && !Style.reduceMotion
                       loops: Animation.Infinite
+                      onRunningChanged: if (!running) eqBar.height = Style.space(7)
                       NumberAnimation { to: Style.space(4 + (index % 3) * 2); duration: Style.duration(200 + index * 55); easing.type: Easing.OutCubic }
                       NumberAnimation { to: Style.space(12 - (index % 2) * 2); duration: Style.duration(210 + index * 45); easing.type: Easing.OutCubic }
                     }

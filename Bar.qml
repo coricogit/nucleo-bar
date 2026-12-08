@@ -1039,30 +1039,50 @@ Scope {
 
   function _cleanSinkName(raw) {
     var s = String(raw || "").trim()
-    s = s.replace(/High Definition Audio Controller/gi, "")
-         .replace(/Digital Stereo\s*\(([^)]+)\)/gi, "$1")
-         .replace(/Digital Stereo/gi, "Digital")
-         .replace(/Analog Stereo/gi, "")
-         .replace(/Audio Controller/gi, "")
-         .replace(/\s+/g, " ")
-         .trim()
-    if (s.length > 16) s = s.slice(0, 15) + "…"
+    // Prefer friendly monitor/device label inside brackets if present (e.g. "GA104 ... [BenQ GW2780]" -> "BenQ GW2780")
+    var br = s.match(/\[([^\]]{2,24})\]/)
+    if (br && br[1]) s = br[1].trim()
+    else {
+      s = s.replace(/High Definition Audio Controller/gi, "")
+           .replace(/Digital Stereo\s*\(([^)]+)\)/gi, "$1")
+           .replace(/Digital Stereo/gi, "Digital")
+           .replace(/Analog Stereo/gi, "")
+           .replace(/Audio Controller/gi, "")
+           .replace(/\s+/g, " ")
+           .trim()
+    }
+    if (s.length > 18) s = s.slice(0, 17) + "…"
     return s || barStrings.t("audio.default")
+  }
+
+  readonly property var candidateSinks: {
+    var nodes = Pipewire.nodes && Pipewire.nodes.values ? Pipewire.nodes.values : []
+    var names = []
+    for (var i = 0; i < nodes.length; i++) if (nodes[i] && nodes[i].name) names.push(String(nodes[i].name))
+    var out = []
+    for (var j = 0; j < nodes.length; j++) {
+      var n = nodes[j]
+      if (!n || !n.isSink || n.isStream || !n.audio) continue
+      if (typeof AudioNodes !== "undefined" && AudioNodes.platformHides && AudioNodes.platformHides(n.name, names)) continue
+      out.push(n)
+    }
+    return out
   }
 
   readonly property string sinkLabel: defaultSink
     ? _cleanSinkName(defaultSink.description || defaultSink.nickname || defaultSink.name)
     : barStrings.t("audio.default")
 
-  PwObjectTracker { objects: barRoot.defaultSink ? [barRoot.defaultSink] : [] }
+  PwObjectTracker {
+    objects: {
+      var list = barRoot.candidateSinks.slice()
+      if (barRoot.defaultSink && list.indexOf(barRoot.defaultSink) < 0) list.push(barRoot.defaultSink)
+      return list
+    }
+  }
 
   function cycleAudioSink() {
-    var nodes = Pipewire.nodes && Pipewire.nodes.values ? Pipewire.nodes.values : []
-    var sinks = []
-    for (var i = 0; i < nodes.length; i++) {
-      var n = nodes[i]
-      if (n && n.isSink && !n.isStream && n.audio) sinks.push(n)
-    }
+    var sinks = candidateSinks
     if (sinks.length < 2) {
       summonBarWidget("omarchy.audio")
       return
@@ -1605,6 +1625,7 @@ Scope {
       vertical: false
       barHidden: barRoot.barHidden
       barSize: barRoot.compactHeight + barRoot.edgeMargin
+      sessionLocked: !!(barRoot.shell && barRoot.shell.sessionLocked)
       transparent: false
       activePopout: barRoot.activePopout
       clickTargets: barRoot.clickTargets
