@@ -53,12 +53,28 @@ PanelWindow {
   readonly property bool expanded: !!host && host.expandedScreen === screenName && !underFullscreen && !host.barHidden
   readonly property string edge: host ? host.position : "top"
 
+  // Hyprland IPC keyboard focus prime: brief Exclusive -> OnDemand so IPC-opened
+  // Command Deck & CMD palette immediately accept keystrokes without requiring a click!
+  property bool _focusPrimed: false
+  Timer {
+    id: focusPrimeTimer
+    interval: 45
+    onTriggered: win._focusPrimed = true
+  }
+
   function focusDismiss() { dismissCatcher.forceActiveFocus() }
 
   onExpandedChanged: {
-    if (expanded && host && host.activeTab === "cmd") Qt.callLater(deckTabs.focusCommandInput)
-    else if (expanded) Qt.callLater(focusDismiss)
-    else deckTabs.clearCommandInput()
+    if (expanded) {
+      _focusPrimed = false
+      focusPrimeTimer.restart()
+      if (host && host.activeTab === "cmd") Qt.callLater(deckTabs.focusCommandInput)
+      else Qt.callLater(focusDismiss)
+    } else {
+      focusPrimeTimer.stop()
+      _focusPrimed = false
+      deckTabs.clearCommandInput()
+    }
   }
 
   // Omarchy theme tokens (strictly live-themed; sharp corners when Style.cornerRadius === 0)
@@ -181,10 +197,14 @@ PanelWindow {
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
       if (name === "configreloaded") win.readWorkspaceMode()
+      // Only let the primary screen trigger global Hyprland IPC refreshes (avoids N-monitor duplicate refreshes)
+      if (!win.isFullIsland) return
       var switched = name === "workspacev2" && win.monitor !== null && win.monitor.focused
-      if (switched || name === "moveworkspacev2" || name === "changeworkspaceid") {
+      if (switched || name === "moveworkspacev2" || name === "changeworkspaceid"
+          || name === "fullscreen" || name === "activespecial" || name === "activewindowv2") {
         Hyprland.refreshMonitors()
         Hyprland.refreshWorkspaces()
+        Hyprland.refreshToplevels()
       }
     }
   }
@@ -215,14 +235,21 @@ PanelWindow {
   readonly property string trackArt: activePlayer && activePlayer.trackArtUrl ? String(activePlayer.trackArtUrl) : ""
   readonly property bool hasValidArt: trackArt !== "" && (trackArt.indexOf("file://") === 0 || trackArt.indexOf("https://") === 0)
   readonly property real trackLength: activePlayer && activePlayer.length > 0 ? activePlayer.length : 0
-  property real trackPos: activePlayer && activePlayer.position >= 0 ? activePlayer.position : 0
+  property real trackPos: 0
   readonly property real trackProgress: trackLength > 0 ? Math.max(0, Math.min(1, trackPos / trackLength)) : 0
+
+  function syncTrackPos() {
+    trackPos = activePlayer && activePlayer.position >= 0 ? activePlayer.position : 0
+  }
 
   property string _lastTrack: ""
   property bool trackFlash: false
   Timer { id: trackFlashTimer; interval: 2600; onTriggered: win.trackFlash = false }
 
+  onActivePlayerChanged: syncTrackPos()
+  onIsPlayingChanged: syncTrackPos()
   onTrackTitleChanged: {
+    syncTrackPos()
     if (trackTitle !== "" && _lastTrack !== "" && trackTitle !== _lastTrack && isPlaying && !expanded) {
       trackFlash = true
       trackFlashTimer.restart()
@@ -316,7 +343,9 @@ PanelWindow {
   color: "transparent"
   WlrLayershell.layer: WlrLayer.Top
   WlrLayershell.namespace: "corico-nucleo-island"
-  WlrLayershell.keyboardFocus: expanded ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+  WlrLayershell.keyboardFocus: expanded
+    ? (_focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
+    : WlrKeyboardFocus.None
   exclusionMode: (!host || host.barHidden) ? ExclusionMode.Ignore : ExclusionMode.Normal
   exclusiveZone: (!host || host.barHidden) ? 0 : reservedH
   mask: underFullscreen ? noInputRegion : interactiveRegion
@@ -337,6 +366,10 @@ PanelWindow {
   Component.onCompleted: {
     if (host && screenName) host.registerAnchor(screenName, widgetAnchor)
     readWorkspaceMode()
+    syncTrackPos()
+  }
+  Component.onDestruction: {
+    if (host && screenName) host.unregisterAnchor(screenName, widgetAnchor)
   }
 
   // Fullscreen click-outside & keyboard controller when expanded
@@ -362,6 +395,9 @@ PanelWindow {
         event.accepted = true
       } else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
         win.focusWorkspaceSlot(event.key - Qt.Key_0)
+        win.host.collapseAll(); event.accepted = true
+      } else if (event.key === Qt.Key_0) {
+        win.focusWorkspaceSlot(10)
         win.host.collapseAll(); event.accepted = true
       } else if (event.key === Qt.Key_Space && win.activePlayer && win.activePlayer.canTogglePlaying) {
         win.activePlayer.togglePlaying(); event.accepted = true
@@ -450,24 +486,27 @@ PanelWindow {
 
       HoverHandler { id: islandHover }
 
-      // Precision Omarchy Corner Reticles (┌ ┐ └ ┘)
-      readonly property color reticleColor: alertBorder ? win.hot : win.accentSolid
-      readonly property real reticleOpacity: (win.expanded || islandHover.hovered || alertBorder) ? 0.95 : 0.55
-      readonly property int reticleLen: Style.space(7)
-      readonly property int reticleThick: Math.max(2, Style.space(2))
+      // Precision Omarchy Corner Reticles (┌ ┐ └ ┘) — non-mirrored so RTL keeps all 4 corners intact
+      Item {
+        z: 6
+        anchors.fill: parent
+        LayoutMirroring.enabled: false
+        LayoutMirroring.childrenInherit: true
 
-      // Top-left
-      Rectangle { z: 6; x: 0; y: 0; width: island.reticleLen; height: island.reticleThick; color: island.reticleColor; opacity: island.reticleOpacity }
-      Rectangle { z: 6; x: 0; y: 0; width: island.reticleThick; height: island.reticleLen; color: island.reticleColor; opacity: island.reticleOpacity }
-      // Top-right
-      Rectangle { z: 6; anchors.right: parent.right; y: 0; width: island.reticleLen; height: island.reticleThick; color: island.reticleColor; opacity: island.reticleOpacity }
-      Rectangle { z: 6; anchors.right: parent.right; y: 0; width: island.reticleThick; height: island.reticleLen; color: island.reticleColor; opacity: island.reticleOpacity }
-      // Bottom-left
-      Rectangle { z: 6; x: 0; anchors.bottom: parent.bottom; width: island.reticleLen; height: island.reticleThick; color: island.reticleColor; opacity: island.reticleOpacity }
-      Rectangle { z: 6; x: 0; anchors.bottom: parent.bottom; width: island.reticleThick; height: island.reticleLen; color: island.reticleColor; opacity: island.reticleOpacity }
-      // Bottom-right
-      Rectangle { z: 6; anchors.right: parent.right; anchors.bottom: parent.bottom; width: island.reticleLen; height: island.reticleThick; color: island.reticleColor; opacity: island.reticleOpacity }
-      Rectangle { z: 6; anchors.right: parent.right; anchors.bottom: parent.bottom; width: island.reticleThick; height: island.reticleLen; color: island.reticleColor; opacity: island.reticleOpacity }
+        readonly property color reticleColor: island.alertBorder ? win.hot : win.accentSolid
+        readonly property real reticleOpacity: (win.expanded || islandHover.hovered || island.alertBorder) ? 0.95 : 0.55
+        readonly property int reticleLen: Style.space(7)
+        readonly property int reticleThick: Math.max(2, Style.space(2))
+
+        Rectangle { anchors.left: parent.left; anchors.top: parent.top; width: parent.reticleLen; height: parent.reticleThick; color: parent.reticleColor; opacity: parent.reticleOpacity }
+        Rectangle { anchors.left: parent.left; anchors.top: parent.top; width: parent.reticleThick; height: parent.reticleLen; color: parent.reticleColor; opacity: parent.reticleOpacity }
+        Rectangle { anchors.right: parent.right; anchors.top: parent.top; width: parent.reticleLen; height: parent.reticleThick; color: parent.reticleColor; opacity: parent.reticleOpacity }
+        Rectangle { anchors.right: parent.right; anchors.top: parent.top; width: parent.reticleThick; height: parent.reticleLen; color: parent.reticleColor; opacity: parent.reticleOpacity }
+        Rectangle { anchors.left: parent.left; anchors.bottom: parent.bottom; width: parent.reticleLen; height: parent.reticleThick; color: parent.reticleColor; opacity: parent.reticleOpacity }
+        Rectangle { anchors.left: parent.left; anchors.bottom: parent.bottom; width: parent.reticleThick; height: parent.reticleLen; color: parent.reticleColor; opacity: parent.reticleOpacity }
+        Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: parent.reticleLen; height: parent.reticleThick; color: parent.reticleColor; opacity: parent.reticleOpacity }
+        Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: parent.reticleThick; height: parent.reticleLen; color: parent.reticleColor; opacity: parent.reticleOpacity }
+      }
 
       // 2 px razor-sharp live MPRIS progress hairline along the bottom edge of the compact capsule
       Rectangle {
@@ -693,7 +732,7 @@ PanelWindow {
                     color: win.accentSolid
                     anchors.verticalCenter: parent.verticalCenter
                     SequentialAnimation on height {
-                      running: win.visible && !win.expanded && win.isPlaying && !Style.reduceMotion
+                      running: win.visible && !win.underFullscreen && !win.expanded && win.isPlaying && !Style.reduceMotion
                       loops: Animation.Infinite
                       NumberAnimation { to: Style.space(4 + (index % 3) * 2); duration: Style.duration(200 + index * 55); easing.type: Easing.OutCubic }
                       NumberAnimation { to: Style.space(12 - (index % 2) * 2); duration: Style.duration(210 + index * 45); easing.type: Easing.OutCubic }
@@ -1026,8 +1065,9 @@ PanelWindow {
           radius: Style.cornerRadius > 0 ? width / 2 : 0
           color: (win.satelliteKind === "rec" || win.satelliteKind === "load") ? win.hot : win.accentSolid
           SequentialAnimation on opacity {
-            running: win.visible && win.showSatellite && !Style.reduceMotion
+            running: win.visible && !win.underFullscreen && win.showSatellite && !Style.reduceMotion
             loops: Animation.Infinite
+            onRunningChanged: if (!running) parent.opacity = 1.0
             NumberAnimation { to: 0.25; duration: Style.duration(550); easing.type: Easing.OutCubic }
             NumberAnimation { to: 1.0; duration: Style.duration(550); easing.type: Easing.OutCubic }
           }

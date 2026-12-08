@@ -12,7 +12,7 @@ The centered capsule **is** the entire bar — clicking it smoothly morphs into 
   - **Instant PipeWire Volume & Auto-OSD**: zero-latency PipeWire binding triggers the inline Dynamic Island volume bar automatically even on hardware media keys.
   - **Hover Peek Media Controls**: hovering active media smoothly slides out inline `⏮ ⏸ ⏭` controls (with 190 ms hold stability); left-click toggles Play/Pause and middle-click skips.
   - **Live Pinned Plugins & Dynamic Indicators**: automatically discovers and mounts your third-party bar plugins right inside the capsule with floating tooltips, active-panel marks, and DND/Mute micro-indicators.
-  - **Smart Multi-Monitor Mode**: full Dynamic Island on the focused monitor, sleek minimalist capsule on secondary monitors (toggleable in 1 click).
+  - **Smart Multi-Monitor Mode**: full Dynamic Island on the primary monitor (stable across mouse focus switches), sleek minimalist capsule on secondary monitors (toggleable in 1 click).
 - **4-View Expanded Command Deck** (`Tab` / `Shift+Tab` to cycle, `/` for `⌘ CMD`):
   - **`◈ DECK`**: Workspaces + layout toggle + pop window, Media Studio with live spectrum visualizer & clean PipeWire output sink switcher, dual Volume & Night Warmth (`2800K–6500K`) sliders, 6 quick Omarchy toggles, and a live clickable 4-cell CPU/GPU/RAM/NET telemetry ribbon.
   - **`⬡ PLUGINS`**: 2-column plugin cards for every installed plugin with 1-click `●/○` (or right-click) capsule pinning persisted to `~/.local/state/corico.nucleo-bar/prefs.json` + balanced Omarchy Bar Widgets shelf (works on secondary monitors too).

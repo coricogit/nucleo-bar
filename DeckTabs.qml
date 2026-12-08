@@ -187,6 +187,7 @@ Item {
           onClicked: {
             deck.host.activeTab = modelData.id
             if (modelData.id === "cmd") Qt.callLater(deck.focusCommandInput)
+            else Qt.callLater(deck.win.focusDismiss)
           }
         }
       }
@@ -333,7 +334,7 @@ Item {
                   font.pixelSize: Style.font.caption
                   color: deck.dim
                   elide: Text.ElideRight
-                  width: Math.min(implicitWidth, Math.max(Style.space(60), parent.width - sinkPill.width - Style.spacing.xs))
+                  width: Math.min(implicitWidth, Math.max(0, parent.width - sinkPill.width - Style.spacing.xs))
                   text: deck.win.trackArtist
                 }
 
@@ -536,6 +537,7 @@ Item {
 
             // Night Warmth Slider (6500K neutral -> 2800K warm amber)
             Column {
+              id: warmthCol
               width: parent.halfW
               spacing: Style.space(4)
               readonly property real warmthFrac: Math.max(0, Math.min(1, (6500 - deck.host.nightTempK) / 3700))
@@ -569,7 +571,7 @@ Item {
                   anchors.verticalCenter: parent.verticalCenter
                   width: parent.width; height: Math.max(5, Style.space(5)); radius: Style.cornerRadius; color: deck.track
                   Rectangle {
-                    width: parent.width * parent.parent.parent.warmthFrac
+                    width: parent.width * warmthCol.warmthFrac
                     height: parent.height; radius: Style.cornerRadius
                     color: deck.accentSolid
                     Behavior on width { NumberAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic } }
@@ -1003,12 +1005,13 @@ Item {
         // Quick Captures Card (Region / OCR / Video / QR)
         BorderSurface {
           width: parent.halfW
-          height: pomoCol.implicitHeight + Style.space(16)
+          height: Math.max(pomoCol.implicitHeight, captureCol.implicitHeight) + Style.space(16)
           radius: Style.cornerRadius
           color: Style.normalFillFor(deck.fg, deck.accent)
           borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
 
           Column {
+            id: captureCol
             anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
             anchors.margins: Style.space(8)
             spacing: Style.spacing.xs
@@ -1202,9 +1205,13 @@ Item {
                 if (deck.filteredCommands.length > 0)
                   deck.runCommandEntry(deck.filteredCommands[Math.min(deck.selectedCmdIdx, deck.filteredCommands.length - 1)])
               }
+              Keys.onEnterPressed: {
+                if (deck.filteredCommands.length > 0)
+                  deck.runCommandEntry(deck.filteredCommands[Math.min(deck.selectedCmdIdx, deck.filteredCommands.length - 1)])
+              }
               Keys.onTabPressed: function(ev) {
                 ev.accepted = true
-                deck.host.activeTab = "deck"
+                deck.host.activeTab = (ev.modifiers & Qt.ShiftModifier) ? "flow" : "deck"
                 deck.win.focusDismiss()
               }
               Keys.onBacktabPressed: function(ev) {

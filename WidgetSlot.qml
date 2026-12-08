@@ -54,17 +54,19 @@ Item {
   onWidgetSettingsChanged: injectProps()
   onUnderFullscreenChanged: injectProps()
 
+  property var _registeredItem: null
+
   Component.onDestruction: {
-    if (host && activeItem) host.unregisterWidgetInstance(screenName, widgetId, activeItem)
+    if (host && _registeredItem) host.unregisterWidgetInstance(screenName, widgetId, _registeredItem)
   }
 
   HoverHandler { id: cellHover }
 
-  // Optional subtle Omarchy cell fill when hovered in the expanded widget shelf
+  // Optional subtle Omarchy cell fill when hovered in the expanded widget shelf (RTL-safe anchors)
   Rectangle {
     visible: slot.hoverCell && slot.hasContent && (cellHover.hovered || slot.panelOpen)
-    x: slot.gapBefore
-    y: Math.max(0, Math.round((slot.height - Style.space(24)) / 2))
+    anchors.left: widgetLoader.left
+    anchors.verticalCenter: parent.verticalCenter
     width: slot.contentW
     height: Math.min(slot.height, Style.space(24))
     radius: Style.cornerRadius
@@ -81,9 +83,18 @@ Item {
     active: !!slot.widgetComp
     sourceComponent: slot.widgetComp
 
+    onItemChanged: {
+      if (slot.host && slot._registeredItem && slot._registeredItem !== item) {
+        slot.host.unregisterWidgetInstance(slot.screenName, slot.widgetId, slot._registeredItem)
+      }
+      slot._registeredItem = item
+    }
     onLoaded: {
       slot.injectProps()
-      if (slot.host && item) slot.host.registerWidgetInstance(slot.screenName, slot.widgetId, item)
+      if (slot.host && item) {
+        slot._registeredItem = item
+        slot.host.registerWidgetInstance(slot.screenName, slot.widgetId, item)
+      }
       Qt.callLater(slot.injectProps)
     }
   }

@@ -76,18 +76,35 @@ Scope {
     onLoadFailed: barRoot.syncWidgetLists()
   }
 
+  // Serialized preference writer (prevents concurrent os.replace races on rapid toggles)
+  property string _pendingPrefsPayload: ""
+  Process {
+    id: prefsWriter
+    onExited: {
+      if (barRoot._pendingPrefsPayload !== "") {
+        var nextPayload = barRoot._pendingPrefsPayload
+        barRoot._pendingPrefsPayload = ""
+        barRoot._writePrefsNow(nextPayload)
+      }
+    }
+  }
+  function _writePrefsNow(payload) {
+    prefsWriter.command = [
+      "python3", "-B", "-c",
+      "import os, sys, tempfile; p = sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); "
+      + "fd, tmp = tempfile.mkstemp(dir=os.path.dirname(p)); os.write(fd, sys.argv[2].encode()); os.close(fd); os.replace(tmp, p)",
+      prefsPath, payload
+    ]
+    prefsWriter.running = true
+  }
   function savePrefs() {
     var payload = JSON.stringify({
       pinnedOverrides: pinnedOverrides,
       secondaryMinimal: secondaryMinimal,
       notifsClearedAt: notifsClearedAt
     }, null, 2)
-    Quickshell.execDetached([
-      "python3", "-B", "-c",
-      "import os, sys, tempfile; p = sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); "
-      + "fd, tmp = tempfile.mkstemp(dir=os.path.dirname(p)); os.write(fd, sys.argv[2].encode()); os.close(fd); os.replace(tmp, p)",
-      prefsPath, payload
-    ])
+    if (prefsWriter.running) _pendingPrefsPayload = payload
+    else _writePrefsNow(payload)
   }
 
   function togglePluginPin(id) {
@@ -114,11 +131,38 @@ Scope {
     triggerFlash("󰍺", secondaryMinimal ? barStrings.t("monitor.smart") : barStrings.t("monitor.all"), false, 1600)
   }
 
-  // Primary screen tracking for smart multi-monitor mode
-  readonly property string primaryScreenName: {
-    var fm = Hyprland.focusedMonitor
-    if (fm && fm.name) return String(fm.name)
+  // Stable primary screen selection for smart multi-monitor mode:
+  // Locks onto the initial focused (or first connected) monitor and ONLY changes if
+  // that monitor disconnects — so moving the mouse between DP-1 and DP-3 NEVER
+  // destroys & recreates WidgetSlots (eliminates WidgetButton hideTooltip TypeErrors
+  // and superwhisper duplicate IpcHandler warnings!).
+  property string _lockedPrimaryScreen: ""
+  function _ensurePrimaryScreen() {
     var screens = Quickshell.screens || []
+    if (screens.length === 0) { _lockedPrimaryScreen = ""; return }
+    if (_lockedPrimaryScreen !== "") {
+      for (var i = 0; i < screens.length; i++) {
+        if (String(screens[i].name) === _lockedPrimaryScreen) return
+      }
+    }
+    var fm = Hyprland.focusedMonitor
+    if (fm && fm.name) {
+      for (var j = 0; j < screens.length; j++) {
+        if (String(screens[j].name) === String(fm.name)) {
+          _lockedPrimaryScreen = String(fm.name)
+          return
+        }
+      }
+    }
+    _lockedPrimaryScreen = String(screens[0].name)
+  }
+  readonly property string primaryScreenName: {
+    var screens = Quickshell.screens || []
+    if (_lockedPrimaryScreen !== "") {
+      for (var i = 0; i < screens.length; i++) {
+        if (String(screens[i].name) === _lockedPrimaryScreen) return _lockedPrimaryScreen
+      }
+    }
     return screens.length > 0 ? String(screens[0].name) : ""
   }
   function isFullIslandScreen(screenName) {
@@ -127,12 +171,12 @@ Scope {
     return String(screenName || "") === primaryScreenName
   }
 
-  // ---------- Respect `omarchy toggle bar` ----------
+  // ---------- Respect `omarchy toggle bar` + `omarchy.bar syncHidden` IPC ----------
   property bool userHidden: false
   Process {
     id: hiddenProbe
     running: true
-    command: ["bash", "-c", "[[ -f $HOME/.local/state/omarchy/toggles/bar-off ]] && echo yes || echo no"]
+    command: ["bash", "-c", "[[ -f \"$1/omarchy/toggles/bar-off\" ]] && echo yes || echo no", "_", barRoot.stateRoot]
     stdout: SplitParser { onRead: function(line) { barRoot.userHidden = String(line).trim() === "yes" } }
   }
   FileView {
@@ -140,6 +184,10 @@ Scope {
     watchChanges: true
     printErrors: false
     onFileChanged: hiddenProbe.running = true
+  }
+  ShellIpc {
+    target: "omarchy.bar"
+    function syncHidden(): void { hiddenProbe.running = false; hiddenProbe.running = true }
   }
 
   // ---------- Omarchy monitor -> workspace block map ----------
@@ -328,19 +376,38 @@ Scope {
     onFileChanged: barRoot.refreshControlStates()
   }
 
+  // Debounced Night Warmth application (prevents 60-240Hz bash fork storm while dragging slider)
+  property int _pendingNightK: -1
+  Timer {
+    id: nightWarmthDebounce
+    interval: 120
+    onTriggered: {
+      if (barRoot._pendingNightK < 0) return
+      var kelvin = barRoot._pendingNightK
+      barRoot._pendingNightK = -1
+      if (kelvin >= 6350) {
+        Quickshell.execDetached(["bash", "-lc", "hyprctl hyprsunset identity >/dev/null 2>&1; omarchy-shell -q nightlight refresh"])
+      } else {
+        Quickshell.execDetached(["bash", "-lc", "pgrep -x hyprsunset >/dev/null || (setsid uwsm-app -- hyprsunset >/dev/null 2>&1 & sleep 0.3); hyprctl hyprsunset temperature " + kelvin + " >/dev/null 2>&1; omarchy-shell -q nightlight refresh"])
+      }
+    }
+  }
+
   function setNightWarmthPct(pct) {
-    // 0% = 6500K neutral daylight -> 100% = 2800K deep warm amber
-    var clamped = Math.max(0, Math.min(100, Math.round(pct)))
+    var num = Number(pct)
+    if (isNaN(num)) return
+    var clamped = Math.max(0, Math.min(100, Math.round(num)))
     var kelvin = Math.round(6500 - (clamped / 100) * 3700)
-    nightTempK = kelvin
-    nightLightActive = kelvin < 6000
     if (kelvin >= 6350) {
       nightTempK = 6500
       nightLightActive = false
-      Quickshell.execDetached(["bash", "-lc", "hyprctl hyprsunset identity >/dev/null 2>&1; omarchy-shell -q nightlight refresh"])
+      _pendingNightK = 6500
     } else {
-      Quickshell.execDetached(["bash", "-lc", "pgrep -x hyprsunset >/dev/null || (setsid uwsm-app -- hyprsunset >/dev/null 2>&1 & sleep 0.3); hyprctl hyprsunset temperature " + kelvin + " >/dev/null 2>&1; omarchy-shell -q nightlight refresh"])
+      nightTempK = kelvin
+      nightLightActive = kelvin < 6000
+      _pendingNightK = kelvin
     }
+    nightWarmthDebounce.restart()
   }
 
   function toggleDnd() {
@@ -477,6 +544,7 @@ Scope {
     }
   }
 
+  property bool _gpuAvailable: true
   Process {
     id: gpuProbe
     command: ["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"]
@@ -491,6 +559,7 @@ Scope {
         }
       }
     }
+    onExited: function(code) { if (code !== 0) { barRoot._gpuAvailable = false; barRoot.gpuPct = -1 } }
   }
 
   function sampleSystem() {
@@ -562,7 +631,8 @@ Scope {
       _prevNetMs = nowMs
     }
 
-    if (expandedScreen !== "" && !gpuProbe.running) gpuProbe.running = true
+    // Keep polling GPU while expanded OR while GPU alert pill is active (prevents stuck red GPU pill!)
+    if (_gpuAvailable && (expandedScreen !== "" || gpuPct >= 85) && !gpuProbe.running) gpuProbe.running = true
   }
 
   Timer {
@@ -690,7 +760,8 @@ Scope {
     stdout: StdioCollector {
       onStreamFinished: {
         var m = text.match(/Volume:\s*([0-9.]+)/)
-        if (m) barRoot._wpctlVolumePct = Math.max(0, Math.min(150, Math.round(Number(m[1]) * 100)))
+        if (!m) return
+        barRoot._wpctlVolumePct = Math.max(0, Math.min(150, Math.round(Number(m[1]) * 100)))
         barRoot._wpctlVolumeMuted = text.indexOf("[MUTED]") >= 0
       }
     }
@@ -898,6 +969,7 @@ Scope {
   }
 
   Component.onCompleted: {
+    _ensurePrimaryScreen()
     Qt.callLater(syncWidgetLists)
     Qt.callLater(refreshControlStates)
   }
@@ -976,6 +1048,21 @@ Scope {
     next[screenName] = item
     screenAnchors = next
   }
+  function unregisterAnchor(screenName, item) {
+    if (screenAnchors[screenName] === item) {
+      var next = Object.assign({}, screenAnchors)
+      delete next[screenName]
+      screenAnchors = next
+    }
+    if (onDemandWidgets[screenName]) {
+      var nd = Object.assign({}, onDemandWidgets)
+      delete nd[screenName]
+      onDemandWidgets = nd
+    }
+    if (expandedScreen === screenName) expandedScreen = ""
+    if (tooltipScreen === screenName) hideTooltip(null)
+    _ensurePrimaryScreen()
+  }
   function registerWidgetInstance(screenName, widgetId, item) {
     if (!screenName || !widgetId || !item) return
     var next = Object.assign({}, widgetInstances)
@@ -985,6 +1072,7 @@ Scope {
     widgetInstances = next
   }
   function unregisterWidgetInstance(screenName, widgetId, item) {
+    if (activePopout === item) activePopout = null
     if (!widgetInstances[screenName] || widgetInstances[screenName][widgetId] !== item) return
     var next = Object.assign({}, widgetInstances)
     var per = Object.assign({}, next[screenName])
@@ -1103,10 +1191,11 @@ Scope {
     }
   }
 
-  function _findWidgetForScreen(screenName, id) {
+  function _findWidgetForScreen(screenName, id, allowFallback) {
     var key = String(id || "")
     if (screenName && widgetInstances[screenName] && widgetInstances[screenName][key]) return widgetInstances[screenName][key]
     if (screenName && onDemandWidgets[screenName] && onDemandWidgets[screenName][key]) return onDemandWidgets[screenName][key]
+    if (allowFallback === false) return null
     for (var s in widgetInstances) if (widgetInstances[s] && widgetInstances[s][key]) return widgetInstances[s][key]
     for (var s2 in onDemandWidgets) if (onDemandWidgets[s2] && onDemandWidgets[s2][key]) return onDemandWidgets[s2][key]
     return null
@@ -1115,7 +1204,8 @@ Scope {
   function ensureWidgetOnScreen(screenName, id) {
     var key = String(id || "")
     var scr = screenName || focusedScreenName()
-    var existing = _findWidgetForScreen(scr, key)
+    // Strictly look up on the requested screen first so secondary-monitor clicks open on THAT monitor!
+    var existing = _findWidgetForScreen(scr, key, false)
     if (existing) return existing
     if (!barWidgetRegistry || !barWidgetRegistry.widgets || !barWidgetRegistry.widgets[key]) return null
     var entry = barWidgetRegistry.widgets[key]
@@ -1127,7 +1217,11 @@ Scope {
     }
     if (!comp || !anchor) return null
     var api = apiFor(key)
-    var obj = comp.createObject(anchor, { visible: false, width: 1, height: 1 })
+    var obj = comp.createObject(anchor, {
+      visible: false,
+      width: 1,
+      height: 1
+    })
     if (!obj) return null
     if ("bar" in obj) obj.bar = api
     if ("moduleName" in obj) obj.moduleName = key
