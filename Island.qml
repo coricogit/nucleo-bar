@@ -529,7 +529,7 @@ PanelWindow {
         LayoutMirroring.enabled: false
         LayoutMirroring.childrenInherit: true
 
-        readonly property color reticleColor: island.alertBorder ? win.hot : win.modeTint
+        property color reticleColor: island.alertBorder ? win.hot : win.modeTint
         Behavior on reticleColor { ColorAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
         readonly property real reticleOpacity: island.alertBorder
           ? 0.95
