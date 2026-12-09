@@ -2343,22 +2343,43 @@ Scope {
     if (tooltipScreen === screenName) hideTooltip(null)
     _ensurePrimaryScreen()
   }
+  // widgetInstances[screen][id] is a list: the same widget can live in the
+  // capsule and in the Deck shelf of one monitor at once. Keeping only the
+  // last one meant a click could open the copy hidden inside a closed Deck.
   function registerWidgetInstance(screenName, widgetId, item) {
     if (!screenName || !widgetId || !item) return
     var next = Object.assign({}, widgetInstances)
     var per = Object.assign({}, next[screenName] || ({}))
-    per[widgetId] = item
+    var list = (per[widgetId] || []).filter(function(x) { return x && x !== item })
+    list.push(item)
+    per[widgetId] = list
     next[screenName] = per
     widgetInstances = next
   }
   function unregisterWidgetInstance(screenName, widgetId, item) {
     if (activePopout === item) activePopout = null
-    if (!widgetInstances[screenName] || widgetInstances[screenName][widgetId] !== item) return
+    var per0 = widgetInstances[screenName]
+    if (!per0 || !per0[widgetId] || per0[widgetId].indexOf(item) < 0) return
     var next = Object.assign({}, widgetInstances)
     var per = Object.assign({}, next[screenName])
-    delete per[widgetId]
+    var list = per[widgetId].filter(function(x) { return x && x !== item })
+    if (list.length > 0) per[widgetId] = list
+    else delete per[widgetId]
     next[screenName] = per
     widgetInstances = next
+  }
+  // Best live copy of a widget in a list: one actually on screen first.
+  function _pickInstance(list) {
+    if (!list) return null
+    if (!Array.isArray(list)) return list
+    var fallback = null
+    for (var i = list.length - 1; i >= 0; i--) {
+      var it = list[i]
+      if (!it) continue
+      if (it.visible === true) return it
+      if (!fallback) fallback = it
+    }
+    return fallback
   }
   function registerClickTarget(target) {
     if (!target || clickTargets.indexOf(target) >= 0) return
@@ -2374,7 +2395,10 @@ Scope {
   function moduleWidgets(id) {
     var key = String(id || "")
     var out = []
-    for (var s in widgetInstances) if (widgetInstances[s] && widgetInstances[s][key]) out.push(widgetInstances[s][key])
+    for (var s in widgetInstances) {
+      var l = widgetInstances[s] ? widgetInstances[s][key] : null
+      if (l) for (var i = 0; i < l.length; i++) if (l[i]) out.push(l[i])
+    }
     for (var s2 in onDemandWidgets) if (onDemandWidgets[s2] && onDemandWidgets[s2][key]) out.push(onDemandWidgets[s2][key])
     return out
   }
@@ -2396,7 +2420,7 @@ Scope {
     if (order.length < 2) return false
     var currentIdx = -1
     for (var i = 0; i < order.length; i++) {
-      if (_findWidgetForScreen(scr, order[i]) === owner) { currentIdx = i; break }
+      if (moduleWidgets(order[i]).indexOf(owner) >= 0) { currentIdx = i; break }
     }
     if (currentIdx < 0) return false
     var step = direction < 0 ? -1 : 1
@@ -2477,10 +2501,14 @@ Scope {
 
   function _findWidgetForScreen(screenName, id, allowFallback) {
     var key = String(id || "")
-    if (screenName && widgetInstances[screenName] && widgetInstances[screenName][key]) return widgetInstances[screenName][key]
+    var own = screenName && widgetInstances[screenName] ? _pickInstance(widgetInstances[screenName][key]) : null
+    if (own) return own
     if (screenName && onDemandWidgets[screenName] && onDemandWidgets[screenName][key]) return onDemandWidgets[screenName][key]
     if (allowFallback === false) return null
-    for (var s in widgetInstances) if (widgetInstances[s] && widgetInstances[s][key]) return widgetInstances[s][key]
+    for (var s in widgetInstances) {
+      var other = widgetInstances[s] ? _pickInstance(widgetInstances[s][key]) : null
+      if (other) return other
+    }
     for (var s2 in onDemandWidgets) if (onDemandWidgets[s2] && onDemandWidgets[s2][key]) return onDemandWidgets[s2][key]
     return null
   }
@@ -2491,9 +2519,7 @@ Scope {
     // Strictly look up on the requested screen first so secondary-monitor clicks open on THAT monitor!
     var existing = _findWidgetForScreen(scr, key, false)
     if (existing) return existing
-    if (!barWidgetRegistry || !barWidgetRegistry.widgets || !barWidgetRegistry.widgets[key]) return null
-    var entry = barWidgetRegistry.widgets[key]
-    var comp = entry ? entry.component : null
+    var comp = componentFor(key)
     var anchor = screenAnchors[scr]
     if (!anchor) {
       var ak = Object.keys(screenAnchors)
@@ -2501,11 +2527,13 @@ Scope {
     }
     if (!comp || !anchor) return null
     var api = apiFor(key)
-    var obj = comp.createObject(anchor, {
-      visible: false,
-      width: 1,
-      height: 1
-    })
+    var obj = null
+    try {
+      obj = comp.createObject(anchor, { visible: false, width: 1, height: 1 })
+    } catch (e) {
+      console.warn("nucleo-bar: could not build " + key + " on " + scr + ": " + e)
+      obj = null
+    }
     if (!obj) return null
     if ("bar" in obj) obj.bar = api
     if ("moduleName" in obj) obj.moduleName = key
@@ -2518,32 +2546,86 @@ Scope {
     return obj
   }
 
+  // The registry facade hands components over as opaque variants: plain JS
+  // sees an object whose createObject() throws ("Type error"), and an empty
+  // slot still looks truthy. A typed Component property unwraps it, the same
+  // way WidgetSlot's Loader does, and turns an empty slot into a real null.
+  QtObject {
+    id: compUnwrap
+    property Component comp: null
+  }
+  function componentFor(id) {
+    var key = String(id || "")
+    var reg = barWidgetRegistry && barWidgetRegistry.widgets ? barWidgetRegistry.widgets : null
+    var entry = reg ? reg[key] : null
+    if (!entry) return null
+    var c = null
+    try {
+      compUnwrap.comp = entry.component || null
+      c = compUnwrap.comp
+    } catch (e) {
+      c = null
+    }
+    compUnwrap.comp = null
+    return c && typeof c.createObject === "function" ? c : null
+  }
+
+  // A plugin's own IPC target for its panel, when it differs from its id.
   function _ipcTargetForPlugin(id) {
     var k = String(id || "")
     if (k === "corico.monitor") return "omarchy.monitor"
+    if (k === "corico.claudito") return "corico.claudito.panel"
     if (k === "superwhisper.panel") return "superwhisper"
     return k
   }
+  // Panel-kind plugins (Radio Atlas) are owned by the shell's panel loader.
+  function _isShellPanelPlugin(id) {
+    var meta = barWidgetRegistry && typeof barWidgetRegistry.metadataFor === "function"
+      ? barWidgetRegistry.metadataFor(id) : null
+    var kinds = meta && Array.isArray(meta.kinds) ? meta.kinds : null
+    if (kinds) return kinds.indexOf("panel") >= 0 || kinds.indexOf("overlay") >= 0
+    return String(id || "") === "akshar.radio-atlas"
+  }
 
-  function summonBarWidget(id, screenName) {
+  // Opens a widget's panel on `screenName` (the focused monitor by default).
+  // Clicks from the Deck, the CMD palette and the shell's own summon/toggle
+  // all come through here, so it must never throw: every step falls back to
+  // the next one, ending with the plugin's IPC target.
+  function summonBarWidget(id, screenName, toggleIfOpen) {
+    var key = String(id || "")
+    if (!key) return false
     var scr = screenName || focusedScreenName()
-    var w = ensureWidgetOnScreen(scr, id)
-    if (w) {
-      hideTooltip(null)
-      collapseAll()
-      if (typeof w.open === "function") { w.open(); return true }
-      if (typeof w.toggle === "function") { w.toggle(); return true }
+    hideTooltip(null)
+    var w = null
+    try { w = ensureWidgetOnScreen(scr, key) } catch (e) { w = null }
+    if (!w) {
+      try { w = _findWidgetForScreen(scr, key, true) } catch (e2) { w = null }
     }
-    // Fallback for installed plugins not placed in shell.json's bar.layout (component === null):
-    // open them directly via their registered Omarchy Shell IPC target!
-    var target = _ipcTargetForPlugin(id)
-    if (target) {
-      hideTooltip(null)
+    if (w && (typeof w.open === "function" || typeof w.toggle === "function")) {
       collapseAll()
-      Quickshell.execDetached(["omarchy-shell", target, "toggle"])
+      // Let the Deck start closing before the panel grabs the keyboard.
+      Qt.callLater(function() {
+        try {
+          if (toggleIfOpen === true && w.opened === true && typeof w.close === "function") w.close()
+          else if (typeof w.open === "function") w.open()
+          else w.toggle()
+        } catch (e3) {
+          console.warn("nucleo-bar: opening " + key + " failed: " + e3)
+        }
+      })
       return true
     }
-    return false
+    collapseAll()
+    if (_isShellPanelPlugin(key)) {
+      Quickshell.execDetached(["omarchy-shell", "-q", "shell", toggleIfOpen === true ? "toggle" : "summon", key])
+      return true
+    }
+    // Plugins not placed in bar.layout have no compiled widget here; their
+    // panel lives elsewhere (Peripherals hosts the mouse, keyboard, mini
+    // screen and display panels) and answers on its IPC target.
+    var target = _ipcTargetForPlugin(key)
+    Quickshell.execDetached(["omarchy-shell", "-q", target, toggleIfOpen === true ? "toggle" : "open"])
+    return true
   }
 
   function hideBarWidget(id) {
@@ -2602,6 +2684,11 @@ Scope {
     function cycleBackground(): void { barRoot.cycleBarBackground() }
     function mode(name: string): void { barRoot.applyMode(name) }
     function collapse(): void { barRoot.collapseAll() }
+    // `omarchy-shell corico.nucleo-bar open corico.mouse`: opens (or closes, if
+    // open) any plugin's panel on the focused monitor, for keybindings.
+    function open(id: string): string {
+      return barRoot.summonBarWidget(id, barRoot.focusedScreenName(), true) ? "ok" : "unknown: " + id
+    }
   }
 
   // ---------- Per-screen Monolith Dynamic Island ----------

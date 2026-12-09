@@ -19,6 +19,13 @@ The centered capsule **is** the entire bar — clicking it smoothly morphs into 
   - **`◎ FLOW`**: Unified Focus Timer (wall-clock synced via `~/.local/state/corico.keyboard/pomodoro.json` across the Detached Satellite Pill, Akko keyboard RGB strips, and USB mini screen), 4 quick Omarchy captures (`Region`, `OCR`, `Video`, `QR`), and a deduplicated live Notifications feed with persistent Clear.
   - **`⌘ CMD`**: Integrated Command Palette to search and run plugins, widgets, workspaces, toggles, captures, Hyprland reload, and timers right from the island.
 
+## What's new in 5.2.2
+
+- **Plugins open again**: clicking a plugin anywhere in Núcleo Bar (capsule icons, PLUGINS cards, HARDWARE cards, the Deck's widget shelf, CMD) opens its panel. The registry hands widget components over wrapped, and calling `createObject()` on them threw before the IPC fallback could run, so every click did nothing. Omarchy's own panel shortcuts, which route through the bar, work again too.
+- A widget that lives in both the capsule and the Deck now opens from the copy that's on screen.
+- Clicking a plugin icon that isn't on the bar a second time closes its panel.
+- New IPC: `omarchy-shell corico.nucleo-bar open <plugin-id>` toggles any plugin's panel on the focused monitor, handy for keybindings.
+
 ## What's new in 5.2
 
 - **Theme-tinted modes**: the capsule border, corner reticles and mode tag take the active mode's color from your Omarchy theme (Deep = accent, Gaming = urgent, Call = foreground, Chill = warning). Secondary monitors get a lighter surface and a mode dot.
@@ -51,6 +58,7 @@ omarchy-shell corico.nucleo-bar plugins
 omarchy-shell corico.nucleo-bar flow
 omarchy-shell corico.nucleo-bar cmd
 omarchy-shell corico.nucleo-bar collapse
+omarchy-shell corico.nucleo-bar open corico.mouse
 ```
 
 ## License

@@ -145,7 +145,7 @@ Item {
         slot.host.showTooltip(fallbackBtn, sub && sub !== slot.widgetId ? (nm + " · " + sub) : nm)
       }
       onExited: if (slot.host) slot.host.hideTooltip(fallbackBtn)
-      onClicked: if (slot.host) slot.host.summonBarWidget(slot.widgetId, slot.screenName)
+      onClicked: if (slot.host) slot.host.summonBarWidget(slot.widgetId, slot.screenName, true)
     }
   }
 
