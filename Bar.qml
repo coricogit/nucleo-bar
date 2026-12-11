@@ -88,11 +88,14 @@ Scope {
 
   Commons.Translations { id: barStrings; directory: Qt.resolvedUrl("i18n") }
 
-  // ---------- Persistent User Preferences (Pinned Plugins + Multi-Monitor + Bar Style + Cleared Notifs) ----------
+  // ---------- Persistent User Preferences (Pinned Plugins + Multi-Monitor + Bar Style + Cleared Notifs + CMD Freq) ----------
   property var pinnedOverrides: ({})
   property bool secondaryMinimal: true
-  property string barStyle: "rail"       // "rail" (Precision Rail C) | "monolith" (Centered Monolith A)
+  property bool showQuickWidgetsInBar: true
+  property string barStyle: "monolith"   // "monolith" (ORBITA Dynamic Island) | "rail" (Wide Precision Pill)
   property double notifsClearedAt: 0
+  property var cmdRecent: []
+  property var cmdUsage: ({})
 
   FileView {
     id: prefsFile
@@ -106,10 +109,26 @@ Scope {
             barRoot.pinnedOverrides = parsed.pinnedOverrides
           if (typeof parsed.secondaryMinimal === "boolean")
             barRoot.secondaryMinimal = parsed.secondaryMinimal
+          if (typeof parsed.showQuickWidgetsInBar === "boolean")
+            barRoot.showQuickWidgetsInBar = parsed.showQuickWidgetsInBar
           if (parsed.barStyle === "rail" || parsed.barStyle === "monolith")
             barRoot.barStyle = parsed.barStyle
+          else if (parsed.barStyle === "split")
+            barRoot.barStyle = "monolith"
           if (typeof parsed.notifsClearedAt === "number")
             barRoot.notifsClearedAt = parsed.notifsClearedAt
+          if (Array.isArray(parsed.cmdRecent))
+            barRoot.cmdRecent = parsed.cmdRecent.slice(0, 12).map(function(x) { return String(x).slice(0, 64) })
+          if (parsed.cmdUsage && typeof parsed.cmdUsage === "object") {
+            var cu = ({})
+            var ckeys = Object.keys(parsed.cmdUsage).slice(0, 80)
+            for (var ui = 0; ui < ckeys.length; ui++) {
+              var ck = String(ckeys[ui]).slice(0, 64)
+              var cv = Number(parsed.cmdUsage[ckeys[ui]])
+              if (!isNaN(cv) && cv > 0) cu[ck] = Math.min(9999, Math.round(cv))
+            }
+            barRoot.cmdUsage = cu
+          }
           if (Array.isArray(parsed.customModes)) {
             var cm = []
             for (var ci = 0; ci < parsed.customModes.length && cm.length < 8; ci++) {
@@ -161,6 +180,7 @@ Scope {
     var payload = JSON.stringify({
       pinnedOverrides: pinnedOverrides,
       secondaryMinimal: secondaryMinimal,
+      showQuickWidgetsInBar: showQuickWidgetsInBar,
       barStyle: barStyle,
       notifsClearedAt: notifsClearedAt,
       turboOn: turboActive,
@@ -170,10 +190,23 @@ Scope {
       turboPrevProfile: turboPrevProfile,
       customModes: customModes,
       autoModes: autoModes,
-      tempAlertC: tempAlertC
+      tempAlertC: tempAlertC,
+      cmdRecent: cmdRecent,
+      cmdUsage: cmdUsage
     }, null, 2)
     if (prefsWriter.running) _pendingPrefsPayload = payload
     else _writePrefsNow(payload)
+  }
+
+  function recordCommandUse(cmdKey) {
+    var k = String(cmdKey || "").slice(0, 64)
+    if (!k) return
+    var nextUsage = Object.assign({}, cmdUsage)
+    nextUsage[k] = (Number(nextUsage[k]) || 0) + 1
+    cmdUsage = nextUsage
+    var rec = [k].concat((cmdRecent || []).filter(function(x) { return x !== k })).slice(0, 12)
+    cmdRecent = rec
+    savePrefs()
   }
 
   function setBarStyle(style) {
@@ -209,6 +242,12 @@ Scope {
     secondaryMinimal = !secondaryMinimal
     savePrefs()
     triggerFlash("󰍺", secondaryMinimal ? barStrings.t("monitor.smart") : barStrings.t("monitor.all"), false, 1600)
+  }
+
+  function toggleQuickWidgetsInBar() {
+    showQuickWidgetsInBar = !showQuickWidgetsInBar
+    savePrefs()
+    triggerFlash("󰖩", showQuickWidgetsInBar ? barStrings.t("bar.quickWidgetsOn") : barStrings.t("bar.quickWidgetsOff"), false, 1600)
   }
 
   // Stable primary screen selection for smart multi-monitor mode:
@@ -340,6 +379,7 @@ Scope {
   property int pomoRound: 1
   property double pomoEndsAt: 0          // wall-clock unix seconds (immune to suspend drift)
   property int pomoPresetSec: 25 * 60
+  property int pomoPhaseTotalSec: 25 * 60
   property int pomoSeconds: 25 * 60
   property string _pendingPomoPayload: ""
   property bool _pendingPomoClear: false
@@ -420,6 +460,10 @@ Scope {
       pomoPhase = d.phase
       pomoRound = Math.max(1, Number(d.round) || 1)
       pomoEndsAt = ends
+      var started = Number(d.startedAt) || 0
+      var span = (started > 0 && ends > started) ? Math.round(ends - started) : (d.phase === "break" ? 5 * 60 : pomoPresetSec)
+      pomoPhaseTotalSec = Math.max(60, span)
+      if (d.phase === "focus") _pomoSpanSec = pomoPhaseTotalSec
       pomoSeconds = Math.max(1, Math.ceil(ends - now))
       pomoRunning = true
       pomoFinishGrace.stop()
@@ -446,6 +490,7 @@ Scope {
     pomoPhase = phase || "focus"
     pomoRound = Math.max(1, round || 1)
     pomoSeconds = Math.max(1, Math.round(sec))
+    pomoPhaseTotalSec = pomoSeconds
     pomoEndsAt = now + pomoSeconds
     if (pomoPhase === "focus") _pomoSpanSec = pomoSeconds
     pomoRunning = true
@@ -620,9 +665,9 @@ Scope {
       var kelvin = barRoot._pendingNightK
       barRoot._pendingNightK = -1
       if (kelvin >= 6350) {
-        Quickshell.execDetached(["bash", "-lc", "hyprctl hyprsunset identity >/dev/null 2>&1; omarchy-shell -q nightlight refresh"])
+        Quickshell.execDetached(["bash", "-c", "hyprctl hyprsunset identity >/dev/null 2>&1; omarchy-shell -q nightlight refresh"])
       } else {
-        Quickshell.execDetached(["bash", "-lc", "pgrep -x hyprsunset >/dev/null || (setsid uwsm-app -- hyprsunset >/dev/null 2>&1 & sleep 0.3); hyprctl hyprsunset temperature " + kelvin + " >/dev/null 2>&1; omarchy-shell -q nightlight refresh"])
+        Quickshell.execDetached(["bash", "-c", "pgrep -x hyprsunset >/dev/null || (setsid uwsm-app -- hyprsunset >/dev/null 2>&1 & for _ in 1 2 3 4 5 6; do hyprctl hyprsunset temperature \"$1\" >/dev/null 2>&1 && exit 0; sleep 0.1; done); hyprctl hyprsunset temperature \"$1\" >/dev/null 2>&1; omarchy-shell -q nightlight refresh", "_", String(kelvin)])
       }
     }
   }
@@ -688,7 +733,19 @@ Scope {
   }
   function runColorPicker() {
     collapseAll()
-    Quickshell.execDetached(["bash", "-lc", "c=$(hyprpicker -a 2>/dev/null); [ -n \"$c\" ] && omarchy-notification-send --app-name 'Núcleo Bar' -g '󰈊' \"$c\""])
+    Quickshell.execDetached(["bash", "-c", "c=$(hyprpicker -a 2>/dev/null); [ -n \"$c\" ] && omarchy-notification-send --app-name 'Núcleo Bar' -g '󰈊' \"$c\""])
+  }
+  function openActivityMonitor() {
+    collapseAll()
+    Quickshell.execDetached(["xdg-terminal-exec", "-e", "btop"])
+  }
+  function openNetworkPanel(screenName) {
+    if (hasWidget("omarchy.network")) {
+      summonBarWidget("omarchy.network", screenName)
+      return
+    }
+    collapseAll()
+    Quickshell.execDetached(["omarchy-launch-wifi"])
   }
   function openOmarchyMenu() {
     collapseAll()
@@ -888,7 +945,13 @@ Scope {
   readonly property var builtinModes: ["deep", "gaming", "call", "chill"]
   readonly property var miniFaces: ["reloj", "sistema", "claude", "claudito", "musica", "pomodoro", "mundo", "raton", "nucleo"]
   property var customModes: []          // [{ id, name, glyph, profile, dnd, awake, warmth, face }]
-  property var _modeOwned: ({ dnd: false, awake: false })
+  property var _modeOwned: ({ dnd: false, awake: false, pomo: false, hasNight: false, nightK: 6500, hasProfile: false, profile: "", hasFace: false, face: "" })
+
+  function cycleQuickMode() {
+    var order = ["", "deep", "gaming", "chill"]
+    var idx = order.indexOf(activeMode)
+    applyMode(order[(idx + 1) % order.length])
+  }
 
   function isCustomMode(id) { return String(id || "").indexOf("custom:") === 0 }
   function customModeById(id) {
@@ -970,7 +1033,7 @@ Scope {
     Quickshell.execDetached(["omarchy-toggle-idle"])
     _modeOwned.awake = true
   }
-  // Undo only what the leaving mode switched on itself.
+  // Undo only what the leaving mode switched on itself (reversible snapshot).
   function _leaveMode(m) {
     if (!m) return
     var c = isCustomMode(m) ? customModeById(m) : null
@@ -983,7 +1046,18 @@ Scope {
       stayAwakeActive = false
       Quickshell.execDetached(["omarchy-toggle-idle"])
     }
-    _modeOwned = ({ dnd: false, awake: false })
+    if (_modeOwned.pomo && pomoRunning) resetPomo()
+    if (_modeOwned.hasNight) {
+      var prevPct = Math.max(0, Math.min(100, Math.round((6500 - _modeOwned.nightK) / 37)))
+      setNightWarmthPct(prevPct)
+    }
+    if (_modeOwned.hasProfile && _validProfile(_modeOwned.profile) && powerProfile !== _modeOwned.profile) {
+      setPowerProfile(_modeOwned.profile)
+    }
+    if (_modeOwned.hasFace && _modeOwned.face) {
+      setMiniFace(_modeOwned.face, true)
+    }
+    _modeOwned = ({ dnd: false, awake: false, pomo: false, hasNight: false, nightK: 6500, hasProfile: false, profile: "", hasFace: false, face: "" })
   }
 
   function applyMode(modeId, silent) {
@@ -999,42 +1073,66 @@ Scope {
     }
     _leaveMode(prev)
     activeMode = m
+    var snapNight = nightTempK
+    var snapProfile = powerProfile
+    var snapFace = miniFaceName
     if (m === "deep") {
-      if (!pomoRunning) _startPomoDuration(25 * 60, "focus", 1)
+      if (!pomoRunning) {
+        _startPomoDuration(25 * 60, "focus", 1)
+        _modeOwned.pomo = true
+      }
       _ownDnd()
       if (turboActive) setTurboMode(false)
+      if (snapProfile !== "balanced") { _modeOwned.hasProfile = true; _modeOwned.profile = snapProfile }
       setPowerProfile("balanced")
+      if (snapFace && snapFace !== "pomodoro") { _modeOwned.hasFace = true; _modeOwned.face = snapFace }
       setMiniFace("pomodoro", true)
-      triggerFlash("󰔟", barStrings.t("mode.deepActive"), false, 2000)
+      if (!silent) triggerFlash("󰔟", barStrings.t("mode.deepActive"), false, 2000)
     } else if (m === "gaming") {
       if (pomoRunning) resetPomo()
       setTurboMode(true)
       _ownAwake()
-      if (nightLightActive || nightTempK < 6350) setNightWarmthPct(0)
+      if (nightLightActive || nightTempK < 6350) {
+        _modeOwned.hasNight = true
+        _modeOwned.nightK = snapNight
+        setNightWarmthPct(0)
+      }
+      if (snapFace && snapFace !== "nucleo") { _modeOwned.hasFace = true; _modeOwned.face = snapFace }
       setMiniFace("nucleo", true)
-      triggerFlash("󰊗", barStrings.t("mode.gamingActive"), false, 2000)
+      if (!silent) triggerFlash("󰊗", barStrings.t("mode.gamingActive"), false, 2000)
     } else if (m === "call") {
       if (micMuted && !_autoApplying) toggleMicMute()   // never unmute on an automatic switch
       _ownDnd()
-      triggerFlash("󰍬", barStrings.t("mode.callActive"), false, 2000)
+      if (!silent) triggerFlash("󰍬", barStrings.t("mode.callActive"), false, 2000)
     } else if (m === "chill") {
       if (turboActive) setTurboMode(false)
+      if (snapProfile !== "balanced") { _modeOwned.hasProfile = true; _modeOwned.profile = snapProfile }
       setPowerProfile("balanced")
+      _modeOwned.hasNight = true
+      _modeOwned.nightK = snapNight
       setNightWarmthPct(78) // ~3600K warm night
       setKbThemeSync(true)
-      triggerFlash("󰔎", barStrings.t("mode.chillActive"), false, 2000)
+      if (!silent) triggerFlash("󰔎", barStrings.t("mode.chillActive"), false, 2000)
     } else {
       var c = customModeById(m)
       if (c.profile === "performance") setTurboMode(true)
       else if (c.profile !== "") {
         if (turboActive) setTurboMode(false)
+        if (snapProfile !== c.profile) { _modeOwned.hasProfile = true; _modeOwned.profile = snapProfile }
         setPowerProfile(c.profile)
       }
       if (c.dnd) _ownDnd()
       if (c.awake) _ownAwake()
-      if (c.warmth >= 0) setNightWarmthPct(c.warmth)
-      if (c.face) setMiniFace(c.face, true)
-      triggerFlash(c.glyph, barStrings.t("mode.customActive").arg(c.name), false, 2000)
+      if (c.warmth >= 0) {
+        _modeOwned.hasNight = true
+        _modeOwned.nightK = snapNight
+        setNightWarmthPct(c.warmth)
+      }
+      if (c.face) {
+        if (snapFace && snapFace !== c.face) { _modeOwned.hasFace = true; _modeOwned.face = snapFace }
+        setMiniFace(c.face, true)
+      }
+      if (!silent) triggerFlash(c.glyph, barStrings.t("mode.customActive").arg(c.name), false, 2000)
     }
     controlSyncDelay.restart()
   }
@@ -1054,7 +1152,8 @@ Scope {
       if (!t) continue
       var app = t.wayland && t.wayland.appId ? String(t.wayland.appId)
         : (t.lastIpcObject && t.lastIpcObject.class ? String(t.lastIpcObject.class) : "")
-      if (/^(steam_app_\d+|gamescope)$/i.test(app)) return true
+      if (/^(steam_app_\d+|gamescope|minecraft.*|bedrock-on-linux|lutris|heroic|retroarch|prismlauncher)$/i.test(app)
+          || /minecraft\.windows\.exe$/i.test(app)) return true
     }
     return false
   }
@@ -1065,6 +1164,7 @@ Scope {
       if (!n || !n.isStream || n.isSink !== false) continue
       var p = n.ready && n.properties ? n.properties : ({})
       var app = String(p["application.name"] || p["application.process.binary"] || n.name || "")
+      if (/superwhisper/i.test(app)) continue
       if (/discord|vesktop|webcord|armcord|zoom|teams|slack|signal|telegram|skype|element|jitsi|chrom|firefox|brave|zen/i.test(app)) return true
     }
     return false
@@ -1093,7 +1193,7 @@ Scope {
     if (want === "") {
       var src = autoModeSource
       autoModeSource = ""
-      if (src !== "" && activeMode === src) applyMode("")
+      if (src !== "" && activeMode === src) applyMode("", true)
       return
     }
     if (activeMode === "" || activeMode === autoModeSource) {
@@ -1325,8 +1425,24 @@ Scope {
     onTriggered: barRoot.refreshControlStates()
   }
 
-  // ---------- Recent Omarchy Notifications Feed (deduplicated + persistent Clear) ----------
+  // ---------- Recent Omarchy Notifications Feed + Dynamic Island Live Banner ----------
   property var recentNotifications: []
+  property bool _notifsInitialized: false
+  property double _lastSeenNotifTs: 0
+  property bool liveNotifActive: false
+  property string liveNotifApp: ""
+  property string liveNotifTitle: ""
+  property string liveNotifBody: ""
+
+  Timer {
+    id: liveNotifTimer
+    interval: 3800
+    onTriggered: barRoot.liveNotifActive = false
+  }
+  function dismissLiveNotif() {
+    liveNotifTimer.stop()
+    liveNotifActive = false
+  }
 
   function loadNotifications(rawText) {
     try {
@@ -1353,8 +1469,20 @@ Scope {
         out.push({ app: app, summary: summary, body: body, ts: ts, count: 1 })
       }
       recentNotifications = out
+      if (out.length > 0 && out[0].ts > 0) {
+        if (_notifsInitialized && out[0].ts > _lastSeenNotifTs && !dndActive && expandedScreen === "" && out[0].app !== "Núcleo Bar") {
+          liveNotifApp = out[0].app
+          liveNotifTitle = out[0].summary || out[0].app
+          liveNotifBody = out[0].body
+          liveNotifActive = true
+          liveNotifTimer.restart()
+        }
+        if (out[0].ts > _lastSeenNotifTs) _lastSeenNotifTs = out[0].ts
+      }
+      _notifsInitialized = true
     } catch (e) {
       recentNotifications = []
+      _notifsInitialized = true
     }
   }
 
@@ -1373,11 +1501,7 @@ Scope {
     savePrefs()
     Quickshell.execDetached(["omarchy-shell", "notifications", "dismissAll"])
     recentNotifications = []
-  }
-
-  function _formatNetBps(bps) {
-    if (bps >= 1024 * 1024) return (bps / (1024 * 1024)).toFixed(1) + " MB/s"
-    return Math.round(bps / 1024) + " KB/s"
+    dismissLiveNotif()
   }
 
 
@@ -1636,7 +1760,7 @@ Scope {
     if (!f) return
     var path = miniFacesDir + "/" + f + ".png"
     _miniResPath = path
-    Quickshell.execDetached(["bash", "-lc", "[ -f \"$2\" ] && [ -x \"$1\" ] && \"$1\" poner \"$2\" --fit cover >/dev/null 2>&1 || true", "_", miniTool, path])
+    Quickshell.execDetached(["bash", "-c", "[ -f \"$2\" ] && [ -x \"$1\" ] && \"$1\" poner \"$2\" --fit cover >/dev/null 2>&1 || true", "_", miniTool, path])
     if (!silent) {
       var fKey = "face." + f
       var lbl = barStrings.t(fKey)
@@ -2046,17 +2170,34 @@ Scope {
     return fallbackDesc || id
   }
 
+  // ---------- Adaptive Hardware Presence Detection ----------
+  readonly property bool hasMouseHw: hasWidget("corico.mouse") || _mousePct >= 0 || mouseConnected
+  readonly property bool hasKbHw: hasWidget("corico.keyboard") || _kbMode !== "" || _kbColor !== ""
+  readonly property bool hasMiniHw: hasWidget("corico.minipantalla") || _miniResPath !== ""
+  readonly property bool hasMonitorHw: hasWidget("corico.monitor") || monitorScenes.length > 0 || (Quickshell.screens || []).length > 1
+  readonly property bool hasAnyCustomHw: hasMouseHw || hasKbHw || hasMiniHw || hasMonitorHw
+
   // ---------- Per-screen expansion + active tab state ----------
   property string expandedScreen: ""
-  property string activeTab: "deck"   // "deck" | "plugins" | "flow" | "hw" | "cmd"
+  property string activeTab: "deck"   // "deck" | "flow" | "eco" | "cmd"
+  property bool settingsOpen: false
+
+  function _normalizeTab(t) {
+    if (t === "plugins" || t === "hw" || t === "eco") return "eco"
+    if (t === "flow" || t === "cmd" || t === "deck") return t
+    return "deck"
+  }
 
   function toggleExpand(screenName, tabName) {
     if (expandedScreen === screenName && !tabName) {
       expandedScreen = ""
+      settingsOpen = false
     } else {
       closeActivePopout()
       hideTooltip(null)
-      if (tabName) activeTab = tabName
+      dismissLiveNotif()
+      settingsOpen = false
+      if (tabName) activeTab = _normalizeTab(tabName)
       expandedScreen = screenName
       refreshVolume()
       refreshControlStates()
@@ -2069,7 +2210,7 @@ Scope {
       clauditoStatusFile.reload()
       mouseBattWatch.reload()
       mouseRulesWatch.reload()
-      if (activeTab === "hw") refreshMouseState()
+      if (activeTab === "eco") refreshMouseState()
       kbPowerFile.reload()
       kbLastFile.reload()
       kbThemeFile.reload()
@@ -2080,9 +2221,9 @@ Scope {
     }
   }
   onActiveTabChanged: {
-    if (expandedScreen !== "" && activeTab === "hw") refreshMouseState()
+    if (expandedScreen !== "" && activeTab === "eco") refreshMouseState()
   }
-  function collapseAll() { expandedScreen = "" }
+  function collapseAll() { expandedScreen = ""; settingsOpen = false }
 
   // ---------- Dynamic Plugin & Widget Discovery ----------
   readonly property var nativeBuiltins: ({
@@ -2098,6 +2239,12 @@ Scope {
     "omarchy.indicators": true,
     "omarchy.system-update": true
   })
+  readonly property var quickIslandOrder: [
+    "omarchy.weather",
+    "omarchy.bluetooth",
+    "omarchy.network",
+    "omarchy.audio"
+  ]
   readonly property var infoWidgetIds: ({
     "omarchy.elsewhen": true,
     "omarchy.weather": true,
@@ -2126,6 +2273,7 @@ Scope {
 
   property var layoutEntries: []
   property var compactStatusWidgets: []
+  property var compactQuickWidgets: []
   property var compactUserPlugins: []
   property var expandedInfoWidgets: []
   property var expandedControlWidgets: []
@@ -2134,6 +2282,7 @@ Scope {
 
   property string _sigLayout: ""
   property string _sigCompactStatus: ""
+  property string _sigCompactQuick: ""
   property string _sigCompactUser: ""
   property string _sigExpandedInfo: ""
   property string _sigExpandedCtrl: ""
@@ -2164,6 +2313,7 @@ Scope {
     }
 
     var cStatus = []
+    var cQuickMap = ({})
     var eInfo = []
     var eCtrl = []
     var eSys = []
@@ -2172,9 +2322,15 @@ Scope {
       if (compactStatusIds[id]) cStatus.push(all[j])
       else if (id.indexOf("omarchy.") === 0 && !nativeBuiltins[id]) {
         eSys.push(all[j])
+        if (quickIslandOrder.indexOf(id) >= 0) cQuickMap[id] = all[j]
         if (infoWidgetIds[id]) eInfo.push(all[j])
         else eCtrl.push(all[j])
       }
+    }
+    var cQuick = []
+    for (var qi = 0; qi < quickIslandOrder.length; qi++) {
+      var qid = quickIslandOrder[qi]
+      if (cQuickMap[qid]) cQuick.push(cQuickMap[qid])
     }
 
     var userIds = []
@@ -2219,6 +2375,8 @@ Scope {
     if (sAll !== _sigLayout) { _sigLayout = sAll; layoutEntries = all }
     var sCS = JSON.stringify(cStatus)
     if (sCS !== _sigCompactStatus) { _sigCompactStatus = sCS; compactStatusWidgets = cStatus }
+    var sCQ = JSON.stringify(cQuick)
+    if (sCQ !== _sigCompactQuick) { _sigCompactQuick = sCQ; compactQuickWidgets = cQuick }
     var sCU = JSON.stringify(cUser)
     if (sCU !== _sigCompactUser) { _sigCompactUser = sCU; compactUserPlugins = cUser }
     var sEI = JSON.stringify(eInfo)
@@ -2665,7 +2823,11 @@ Scope {
     }
     function plugins(): void {
       var name = barRoot.focusedScreenName()
-      if (name) barRoot.toggleExpand(name, "plugins")
+      if (name) barRoot.toggleExpand(name, "eco")
+    }
+    function eco(): void {
+      var name = barRoot.focusedScreenName()
+      if (name) barRoot.toggleExpand(name, "eco")
     }
     function flow(): void {
       var name = barRoot.focusedScreenName()
@@ -2673,7 +2835,11 @@ Scope {
     }
     function hw(): void {
       var name = barRoot.focusedScreenName()
-      if (name) barRoot.toggleExpand(name, "hw")
+      if (name) barRoot.toggleExpand(name, "eco")
+    }
+    function settings(): void {
+      var name = barRoot.focusedScreenName()
+      if (name) { barRoot.toggleExpand(name, "deck"); barRoot.settingsOpen = true }
     }
     function cmd(): void {
       var name = barRoot.focusedScreenName()
