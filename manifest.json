@@ -2,14 +2,23 @@
   "schemaVersion": 1,
   "id": "corico.nucleo-bar",
   "name": "Núcleo Bar",
-  "version": "6.3.0",
+  "version": "6.4.0",
   "author": "corico",
   "license": "MIT",
   "description": "A bar shaped like a single pill: what's playing, a recording, dictation and the focus timer at a glance; a click opens a command center with workspaces, media, quick toggles, your devices, system load and a command search",
   "kinds": [
-    "bar"
+    "bar",
+    "bar-widget"
   ],
   "entryPoints": {
-    "bar": "Bar.qml"
+    "bar": "Bar.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Núcleo",
+    "description": "System load or the active mode, for the Núcleo bar",
+    "category": "System",
+    "allowMultiple": true,
+    "defaultSection": "right"
   }
 }

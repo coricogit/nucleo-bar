@@ -501,6 +501,39 @@ Item {
 
           Rectangle { width: parent.width; height: Math.max(1, Style.spacing.hairline); color: deck.track }
 
+          // Núcleo's own widgets: on or off your bar, written to shell.json.
+          Item {
+            width: parent.width
+            implicitHeight: Math.max(obLbl.implicitHeight, obBtns.implicitHeight)
+            height: implicitHeight
+            Column {
+              id: obLbl
+              anchors.left: parent.left; anchors.right: obBtns.left; anchors.rightMargin: Style.space(10); anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(2)
+              Text { textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: deck.fg; text: "󰐱 " + deck.strings.t("bar.onBar") }
+              Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font.family: deck.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: deck.dim; text: deck.strings.t("bar.onBarDesc") }
+            }
+            Row {
+              id: obBtns; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: Style.space(6)
+              Button {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; selected: !!deck.host && deck.host.hasNucleoWidget("system")
+                horizontalPadding: Style.space(10); verticalPadding: Style.space(4)
+                text: deck.strings.t("widget.system")
+                onClicked: deck.host.toggleNucleoWidget("system")
+              }
+              Button {
+                foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
+                bordered: true; selected: !!deck.host && deck.host.hasNucleoWidget("mode")
+                horizontalPadding: Style.space(10); verticalPadding: Style.space(4)
+                text: deck.strings.t("widget.mode")
+                onClicked: deck.host.toggleNucleoWidget("mode")
+              }
+            }
+          }
+
+          Rectangle { width: parent.width; height: Math.max(1, Style.spacing.hairline); color: deck.track }
+
           Item {
             width: parent.width
             implicitHeight: Math.max(bgLbl.implicitHeight, bgBtns.implicitHeight)

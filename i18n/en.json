@@ -246,5 +246,10 @@
   "bar.quickWidgetsTitle": "Weather, Wi-Fi, Bluetooth & Audio in island",
   "bar.quickWidgetsDesc": "Show quick system icons on the compact pill as well as in Deck",
   "bar.quickWidgetsOn": "Island quick icons: shown",
-  "bar.quickWidgetsOff": "Island quick icons: Deck only"
+  "bar.quickWidgetsOff": "Island quick icons: Deck only",
+  "widget.systemTip": "System load · click for the graphs",
+  "bar.onBar": "On your bar",
+  "bar.onBarDesc": "Núcleo widgets you can move like any other",
+  "widget.system": "System",
+  "widget.mode": "Mode"
 }

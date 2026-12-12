@@ -246,5 +246,10 @@
   "bar.quickWidgetsTitle": "Clima, Wi-Fi, Bluetooth y Audio en la isla",
   "bar.quickWidgetsDesc": "Muestra accesos directos en la cápsula compacta además del Deck",
   "bar.quickWidgetsOn": "Accesos rápidos en la isla: activos",
-  "bar.quickWidgetsOff": "Accesos rápidos en la isla: solo en el Deck"
+  "bar.quickWidgetsOff": "Accesos rápidos en la isla: solo en el Deck",
+  "widget.systemTip": "Carga del sistema · clic para ver las gráficas",
+  "bar.onBar": "En tu barra",
+  "bar.onBarDesc": "Widgets de Núcleo que puedes mover como cualquier otro",
+  "widget.system": "Sistema",
+  "widget.mode": "Modo"
 }

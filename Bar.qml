@@ -2137,6 +2137,58 @@ Scope {
   }
 
   property var layoutEntries: []
+
+  // ---------- Núcleo's own widgets on your bar (BarWidget.qml) ----------
+  // { "id": "corico.nucleo-bar", "show": "system" | "mode" } in bar.layout.
+  function _isNucleoEntry(entry, show) {
+    if (!entry || typeof entry !== "object" || entry.id !== "corico.nucleo-bar") return false
+    return (entry.show === "mode" ? "mode" : "system") === show
+  }
+  function hasNucleoWidget(show) {
+    var layout = barConfig && barConfig.layout ? barConfig.layout : null
+    if (!layout) return false
+    var secs = ["left", "centerBegin", "center", "centerEnd", "right"]
+    for (var s = 0; s < secs.length; s++) {
+      var list = layout[secs[s]]
+      if (!list || typeof list.length !== "number") continue
+      for (var i = 0; i < list.length; i++) if (_isNucleoEntry(list[i], show)) return true
+    }
+    return false
+  }
+  // Puts the widget on the bar or takes it off, in shell.json, through the
+  // shell's own config writer. System goes first on the right, Mode right
+  // after the workspaces; from there it can be moved like any widget.
+  function toggleNucleoWidget(show) {
+    if (!shell || typeof shell.mutateShellConfig !== "function") return
+    var kind = show === "mode" ? "mode" : "system"
+    shell.mutateShellConfig(function(config) {
+      if (!config.bar || typeof config.bar !== "object") config.bar = {}
+      if (!config.bar.layout || typeof config.bar.layout !== "object") config.bar.layout = {}
+      var layout = config.bar.layout
+      var secs = ["left", "centerBegin", "center", "centerEnd", "right"]
+      var removed = false
+      for (var s = 0; s < secs.length; s++) {
+        var list = layout[secs[s]]
+        if (!Array.isArray(list)) continue
+        var kept = list.filter(function(e) { return !barRoot._isNucleoEntry(e, kind) })
+        if (kept.length !== list.length) { layout[secs[s]] = kept; removed = true }
+      }
+      if (removed) return
+      var entry = { id: "corico.nucleo-bar", show: kind }
+      if (kind === "mode") {
+        if (!Array.isArray(layout.left)) layout.left = []
+        var at = -1
+        for (var i = 0; i < layout.left.length; i++) {
+          var e = layout.left[i]
+          if ((typeof e === "string" ? e : (e && e.id)) === "omarchy.workspaces") at = i
+        }
+        layout.left.splice(at >= 0 ? at + 1 : layout.left.length, 0, entry)
+      } else {
+        if (!Array.isArray(layout.right)) layout.right = []
+        layout.right.unshift(entry)
+      }
+    })
+  }
   // bar.layout from shell.json, section by section in the user's order: what
   // the island draws. Only widgets the registry knows; never the bar itself.
   property var layoutSections: ({ left: [], centerBegin: [], center: [], centerEnd: [], right: [] })
@@ -2247,7 +2299,7 @@ Scope {
         if (!sl || typeof sl.length !== "number") continue  // a JS array or a list from the config
         for (var si = 0; si < sl.length; si++) {
           var se = _extractEntry(sl[si])
-          if (!se || !se.id || se.id === "corico.nucleo-bar") continue
+          if (!se || !se.id) continue   // corico.nucleo-bar here is one of our own widgets (BarWidget.qml)
           if (barWidgetRegistry && barWidgetRegistry.widgets && !barWidgetRegistry.widgets[se.id]) continue
           secs[sk].push(se)
         }
