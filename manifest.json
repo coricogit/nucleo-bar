@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "corico.nucleo-bar",
   "name": "Núcleo Bar",
-  "version": "6.2.0",
+  "version": "6.3.0",
   "author": "corico",
   "license": "MIT",
   "description": "A bar shaped like a single pill: what's playing, a recording, dictation and the focus timer at a glance; a click opens a command center with workspaces, media, quick toggles, your devices, system load and a command search",

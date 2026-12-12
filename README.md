@@ -19,6 +19,12 @@ The centered capsule **is** the entire bar — clicking it smoothly morphs into 
   - **`◎ FLOW`**: Unified Focus Timer (wall-clock synced via `~/.local/state/corico.keyboard/pomodoro.json` across the Detached Satellite Pill, Akko keyboard RGB strips, and USB mini screen), 4 quick Omarchy captures (`Region`, `OCR`, `Video`, `QR`), and a deduplicated live Notifications feed with persistent Clear.
   - **`⌘ CMD`**: Integrated Command Palette to search and run plugins, widgets, workspaces, toggles, captures, Hyprland reload, and timers right from the island.
 
+## What's new in 6.3.0
+
+- **A command center without duplicates**: what your bar already has a widget for is no longer repeated inside it. Gone are the volume and warmth sliders, the output device picker, the microphone strip, the workspaces row, the strip of Omarchy widgets, and the do-not-disturb and stay-awake buttons. What stays is what only Núcleo does: modes, quick controls, system load, focus, your devices and search.
+- **Tabs that explain themselves**: Deck, Flow, Ecosistema and CMD are now Modes, Focus, Devices and Search.
+- The keyboard shortcuts (M mute, V mic, D do not disturb, 1-9 workspaces…) still work while the command center is open.
+
 ## What's new in 6.2.0
 
 - **The island lives in the center**: only the center of your bar changes. At rest it shows the clock; the volume, a new track and a notification take its place for a moment, and hovering it while music plays shows the track, its controls and its progress. The left and right of the bar stay put.
