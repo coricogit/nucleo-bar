@@ -418,7 +418,8 @@ PanelWindow {
   readonly property int reservedH: compactH + edgePad * 2
   readonly property int maxCompactW: targetScreen ? Math.max(Style.space(320), Math.round(targetScreen.width * 0.84)) : Style.space(980)
   readonly property bool useRailLayout: isFullIsland && !!host && host.barStyle === "rail" && maxCompactW >= Style.space(760)
-  readonly property int railTargetW: Math.min(maxCompactW, Style.space(920))
+  // Barra spans the whole screen, like Omarchy's own bar.
+  readonly property int railTargetW: targetScreen ? targetScreen.width - edgePad * 2 : Style.space(1920)
   readonly property int maxExpandedW: Math.min(targetScreen ? Math.max(Style.space(640), targetScreen.width - Style.space(48)) : Style.space(860), Style.space(860))
   readonly property int maxExpandedH: targetScreen ? Math.max(Style.space(460), targetScreen.height - Style.space(64)) : Style.space(820)
 
@@ -589,7 +590,7 @@ PanelWindow {
     anchors.bottom: win.edge === "bottom" ? parent.bottom : undefined
     anchors.topMargin: win.edge !== "bottom" ? win.edgePad : 0
     anchors.bottomMargin: win.edge === "bottom" ? win.edgePad : 0
-    spacing: win.showSatellite ? Style.space(8) : 0
+    spacing: win.showSatellite && !win.useRailLayout ? Style.space(8) : 0
     opacity: win.expanded ? 0 : 1
     scale: win.expanded ? 0.96 : 1.0
     visible: !win.expanded || opacity > 0.01

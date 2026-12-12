@@ -76,7 +76,8 @@ Scope {
   }
   readonly property bool barHidden: userHidden
   readonly property int compactHeight: Math.max(Style.space(32), Style.bar.sizeHorizontal + Style.space(4))
-  readonly property int edgeMargin: Math.max(4, Style.space(6))
+  // Barra sits flush with the screen edge like Omarchy's own bar; Isla floats.
+  readonly property int edgeMargin: barStyle === "rail" ? 0 : Math.max(4, Style.space(6))
   readonly property int barSize: userHidden ? 0 : (compactHeight + edgeMargin * 2)
   readonly property var screenBarSizes: {
     var out = ({})
@@ -92,7 +93,7 @@ Scope {
   property var pinnedOverrides: ({})
   property bool secondaryMinimal: true
   property bool showQuickWidgetsInBar: true
-  property string barStyle: "monolith"   // "monolith" (ORBITA Dynamic Island) | "rail" (Wide Precision Pill)
+  property string barStyle: "monolith"   // "monolith" = Isla (a capsule) | "rail" = Barra (edge to edge)
   property double notifsClearedAt: 0
   property var cmdRecent: []
   property var cmdUsage: ({})
@@ -2136,6 +2137,10 @@ Scope {
   }
 
   property var layoutEntries: []
+  // bar.layout from shell.json, section by section in the user's order: what
+  // the island draws. Only widgets the registry knows; never the bar itself.
+  property var layoutSections: ({ left: [], centerBegin: [], center: [], centerEnd: [], right: [] })
+  property string _sigSections: ""
   property var compactStatusWidgets: []
   property var compactQuickWidgets: []
   property var compactUserPlugins: []
@@ -2234,6 +2239,22 @@ Scope {
         settings: st
       })
     }
+
+    var secs = { left: [], centerBegin: [], center: [], centerEnd: [], right: [] }
+    if (layout) {
+      for (var sk in secs) {
+        var sl = layout[sk]
+        if (!sl || typeof sl.length !== "number") continue  // a JS array or a list from the config
+        for (var si = 0; si < sl.length; si++) {
+          var se = _extractEntry(sl[si])
+          if (!se || !se.id || se.id === "corico.nucleo-bar") continue
+          if (barWidgetRegistry && barWidgetRegistry.widgets && !barWidgetRegistry.widgets[se.id]) continue
+          secs[sk].push(se)
+        }
+      }
+    }
+    var sSecs = JSON.stringify(secs)
+    if (sSecs !== _sigSections) { _sigSections = sSecs; layoutSections = secs }
 
     var sAll = JSON.stringify(all)
     if (sAll !== _sigLayout) { _sigLayout = sAll; layoutEntries = all }
