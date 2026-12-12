@@ -16,10 +16,14 @@ BorderSurface {
 
   required property var win
   required property var capsule
-  visible: win.showSatellite
+  // Isla hangs the satellite beside the capsule; Barra spans the screen, so
+  // there it sits inside the bar, right after the center group.
+  property bool inBar: false
+  readonly property bool shown: win.showSatellite && inBar === win.useRailLayout
+  visible: shown
   anchors.verticalCenter: capsule.verticalCenter
-  width: win.showSatellite ? satRow.implicitWidth + Style.space(20) : 0
-  height: win.compactH
+  width: shown ? satRow.implicitWidth + Style.space(20) : 0
+  height: inBar ? win.compactH - Style.space(8) : win.compactH
   clip: true
   radius: Math.round(height / 2)
   color: win.satelliteFill

@@ -19,6 +19,13 @@ The centered capsule **is** the entire bar — clicking it smoothly morphs into 
   - **`◎ FLOW`**: Unified Focus Timer (wall-clock synced via `~/.local/state/corico.keyboard/pomodoro.json` across the Detached Satellite Pill, Akko keyboard RGB strips, and USB mini screen), 4 quick Omarchy captures (`Region`, `OCR`, `Video`, `QR`), and a deduplicated live Notifications feed with persistent Clear.
   - **`⌘ CMD`**: Integrated Command Palette to search and run plugins, widgets, workspaces, toggles, captures, Hyprland reload, and timers right from the island.
 
+## What's new in 6.1.0
+
+- **Your bar, as you set it up**: Núcleo Bar now draws `bar.layout` from `~/.config/omarchy/shell.json` section by section, in your order, with Omarchy's own widgets (menu, workspaces, clock with your format, media, microphone, tray…). `omarchy bar put`, `move` and `set` show up on it straight away.
+- **Two styles, same content**: *Island* lines your sections up in a capsule; *Bar* runs edge to edge, flush with the screen, with the center group on the exact center like Omarchy's bar. In *Bar* the satellite (recording, timer, Turbo…) sits inside the bar after the center group.
+- **Double click** on empty bar space cycles the background (clear, glassy, opaque), as on Omarchy's bar; a single click still opens the command center.
+- A secondary screen in minimal mode shows only the workspaces and the clock.
+
 ## What's new in 5.2.2
 
 - **Plugins open again**: clicking a plugin anywhere in Núcleo Bar (capsule icons, PLUGINS cards, HARDWARE cards, the Deck's widget shelf, CMD) opens its panel. The registry hands widget components over wrapped, and calling `createObject()` on them threw before the IPC fallback could run, so every click did nothing. Omarchy's own panel shortcuts, which route through the bar, work again too.
