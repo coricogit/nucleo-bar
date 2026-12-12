@@ -5,7 +5,7 @@
   "version": "6.0.0",
   "author": "corico",
   "license": "MIT",
-  "description": "ORBITA Dynamic Island bar for Omarchy: organic full-pill capsule with Hover Peek media controls, multi-slot magnetic Satellite Pill (REC, Superwhisper, Pomodoro, Turbo, load), live notification banner morphing, reversible theme-tinted Modes, 2-column squircle Command Center (Deck, Flow, Ecosistema, CMD + Settings sheet), tactile wheel sliders, and clickable telemetry sparklines",
+  "description": "A bar shaped like a single pill: what's playing, a recording, dictation and the focus timer at a glance; a click opens a command center with workspaces, media, quick toggles, your devices, system load and a command search",
   "kinds": [
     "bar"
   ],
