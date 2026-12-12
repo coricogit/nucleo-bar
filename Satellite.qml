@@ -8,18 +8,18 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// The satellite pill beside the capsule: up to two live states at once
+// The satellite inside the bar, right after the center: up to two live states at once
 // (recording, dictation, the focus timer, game mode, a CPU or GPU load
-// alert). `win` is the Island window; `capsule` is the pill it sits beside.
+// alert). `win` is the Island window; `capsule` is what it centers on.
 BorderSurface {
   id: satellitePill
 
   required property var win
   required property var capsule
-  // Isla hangs the satellite beside the capsule; Barra spans the screen, so
-  // there it sits inside the bar, right after the center group.
-  property bool inBar: false
-  readonly property bool shown: win.showSatellite && inBar === win.useRailLayout
+  // Inside the bar, right after the center (Capsule.qml). Shorter than the
+  // bar so it reads as a tag.
+  property bool inBar: true
+  readonly property bool shown: win.showSatellite
   visible: shown
   anchors.verticalCenter: capsule.verticalCenter
   width: shown ? satRow.implicitWidth + Style.space(20) : 0

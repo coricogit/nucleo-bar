@@ -17,26 +17,25 @@ BorderSurface {
 
   required property var win
 
-  readonly property real monolithW: Math.min(win.maxCompactW, Math.max(Style.space(200), compactRow.naturalContentW + Style.space(28)))
   readonly property bool alertBorder: !!win.host && (win.host.recordingActive || (win.host.flashActive && win.host.flashUrgent))
 
-  // Flashes (volume, track, live notification) size the pill to themselves;
-  // otherwise Isla fits your sections and Barra spans the screen.
-  width: win.anyEphemeralFlash ? monolithW
-    : (win.useRailLayout ? win.railTargetW : Math.min(win.maxCompactW, islaContentW + sidePad * 2))
-  height: win.showLiveNotif ? Style.space(52) : win.compactH
+  // Isla fits your sections and Barra spans the screen; what happens in the
+  // center (volume, a new track, a notification) only moves the center.
+  width: win.useRailLayout ? win.railTargetW : Math.min(win.maxCompactW, islaContentW + sidePad * 2)
+  height: win.showLiveNotif && !win.useRailLayout ? Style.space(52) : win.compactH
   clip: true
-  radius: win.useRailLayout && !win.anyEphemeralFlash ? 0 : (win.showLiveNotif ? Style.space(20) : Math.round(height / 2))
+  radius: win.useRailLayout ? 0 : (win.showLiveNotif ? Style.space(20) : Math.round(height / 2))
   color: win.compactBarFill
   borderSpec: Border.flat(
-    alertBorder
+    // Barra has no outline, like Omarchy's bar: the tags say what's going on.
+    win.useRailLayout
+      ? "transparent"
+      : alertBorder
       ? Qt.rgba(win.hot.r, win.hot.g, win.hot.b, 0.85)
       : win.showLiveNotif
       ? Qt.rgba(win.accentSolid.r, win.accentSolid.g, win.accentSolid.b, 0.72)
       : win.modeOn
       ? Qt.rgba(win.modeTint.r, win.modeTint.g, win.modeTint.b, islandHover.hovered ? 0.85 : 0.62)
-      : win.useRailLayout
-      ? "transparent"
       : (win.isTransparentBar
           ? (islandHover.hovered ? Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.34) : "transparent")
           : (islandHover.hovered ? Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.44) : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.22))),
@@ -61,7 +60,7 @@ BorderSurface {
   // Subtle top specular highlight rim (gives organic Dynamic Island depth without corner brackets)
   Rectangle {
     z: 4
-    visible: !win.isTransparentBar
+    visible: !win.isTransparentBar && !win.useRailLayout
     anchors.top: parent.top
     anchors.topMargin: 1
     anchors.left: parent.left
@@ -75,7 +74,7 @@ BorderSurface {
   // Soft bottom MPRIS progress filament (inset inside the rounded pill silhouette)
   Item {
     z: 5
-    visible: !win.expanded && win.isPlaying && win.trackLength > 0 && !win.anyEphemeralFlash
+    visible: !win.expanded && !win.useRailLayout && win.isPlaying && win.trackLength > 0 && !win.anyEphemeralFlash
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.bottom: parent.bottom
@@ -128,147 +127,6 @@ BorderSurface {
     onTriggered: if (win.host) win.host.toggleExpand(win.screenName)
   }
 
-  // -------------------- COMPACT CONTENT --------------------
-  Row {
-    id: compactRow
-    z: 1
-    anchors.centerIn: parent
-    spacing: 0
-
-    readonly property real naturalContentW: win.anyEphemeralFlash
-      ? (volFlashRow.visible ? volFlashRow.implicitWidth
-          : (actFlashRow.visible ? actFlashRow.implicitWidth
-            : (liveNotifRow.visible ? liveNotifRow.implicitWidth : trackFlashRow.implicitWidth)))
-      : 0
-
-    // === FLASH 1: INLINE VOLUME OSD ===
-    Row {
-      id: volFlashRow
-      anchors.verticalCenter: parent.verticalCenter
-      spacing: Style.space(8)
-      visible: !!win.host && win.host.volumeFlash
-
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.body
-        color: win.host.volumeMuted ? win.hot : win.accentSolid
-        text: win.host.volumeMuted ? "󰖁" : (win.host.volumePct > 50 ? "󰕾" : "󰖀")
-      }
-      Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(124); height: Math.max(6, Style.space(6)); radius: height / 2; color: win.track
-        Rectangle {
-          width: parent.width * Math.min(1, win.host.volumePct / 100); height: parent.height; radius: height / 2
-          color: win.host.volumeMuted ? win.hot : win.accentSolid
-          Behavior on width { NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic } }
-        }
-      }
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
-        color: win.host.volumeMuted ? win.hot : win.fg
-        text: win.host.volumeMuted ? win.strings.t("muted") : win.strings.t("percent").arg(Commons.I18n.formatNumber(win.host.volumePct, 0))
-      }
-    }
-
-    // === FLASH 2: LIVE ACTIVITY ===
-    Row {
-      id: actFlashRow
-      anchors.verticalCenter: parent.verticalCenter
-      spacing: Style.space(7)
-      visible: !!win.host && !win.host.volumeFlash && win.host.flashActive
-
-      Text {
-        visible: win.host.flashIcon !== ""
-        anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.body
-        color: win.host.flashUrgent ? win.hot : win.accentSolid
-        text: win.host.flashIcon
-      }
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
-        color: win.host.flashUrgent ? win.hot : win.fg
-        elide: Text.ElideRight; width: Math.min(implicitWidth, Style.space(260))
-        text: win.host.flashText
-      }
-    }
-
-    // === FLASH 3: TRACK CHANGE ===
-    Row {
-      id: trackFlashRow
-      anchors.verticalCenter: parent.verticalCenter
-      spacing: Style.space(7)
-      visible: !win.host.volumeFlash && !win.host.flashActive && win.trackFlash && win.trackTitle !== ""
-
-      Rectangle {
-        visible: win.hasValidArt
-        anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(20); height: Style.space(20); radius: Style.space(6); color: win.track; clip: true
-        Image { anchors.fill: parent; source: win.hasValidArt ? win.trackArt : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: true }
-      }
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
-        color: win.fg; elide: Text.ElideRight; width: Math.min(implicitWidth, Style.space(190))
-        text: win.trackTitle
-      }
-      Text {
-        visible: win.trackArtist !== ""
-        anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption
-        color: win.dim; elide: Text.ElideRight; width: Math.min(implicitWidth, Style.space(110))
-        text: "· " + win.trackArtist
-      }
-    }
-
-    // === FLASH 4: LIVE DYNAMIC ISLAND NOTIFICATION BANNER ===
-    Row {
-      id: liveNotifRow
-      anchors.verticalCenter: parent.verticalCenter
-      spacing: Style.space(10)
-      visible: win.showLiveNotif
-
-      Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(30); height: Style.space(30); radius: Style.space(10)
-        color: Qt.rgba(win.accentSolid.r, win.accentSolid.g, win.accentSolid.b, 0.20)
-        Text {
-          anchors.centerIn: parent
-          textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.body
-          color: win.accentSolid; text: "󰂚"
-        }
-      }
-      Column {
-        anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(240)
-        spacing: Style.space(1)
-        Text {
-          width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-          font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: win.fg
-          text: win.host ? (win.host.liveNotifApp + " · " + win.host.liveNotifTitle) : ""
-        }
-        Text {
-          visible: !!win.host && win.host.liveNotifBody !== ""
-          width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-          font.family: win.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: win.dim
-          text: win.host ? win.host.liveNotifBody : ""
-        }
-      }
-      Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(22); height: Style.space(22); radius: height / 2
-        color: notifDismissMouse.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.08)
-        Text { anchors.centerIn: parent; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim; text: "×" }
-        MouseArea {
-          id: notifDismissMouse
-          anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-          onClicked: if (win.host) win.host.dismissLiveNotif()
-        }
-      }
-    }
-  }
-
   // -------------------- YOUR BAR: shell.json's sections, in your order --------------------
   // Isla lines the sections up in the capsule; Barra spreads them edge to
   // edge with the center group on the exact center, like Omarchy's own bar.
@@ -284,8 +142,9 @@ BorderSurface {
   }
   readonly property real sidePad: win.useRailLayout ? Style.space(10) : Style.space(14)
   readonly property real groupGap: Style.space(10)
-  readonly property real islaContentW: leftGroup.implicitWidth + centerBeginGroup.implicitWidth + centerGroup.implicitWidth
-    + centerEndGroup.implicitWidth + rightGroup.implicitWidth + groupGap * 4
+  readonly property real islaContentW: leftGroup.implicitWidth + centerBeginGroup.implicitWidth + centerSlot.width
+    + barSatellite.width + centerEndGroup.implicitWidth + rightGroup.implicitWidth
+    + groupGap * (barSatellite.shown ? 5 : 4)
 
   component Section: Row {
     id: sec
@@ -300,6 +159,25 @@ BorderSurface {
         widgetId: modelData.id; widgetSettings: modelData.settings
         slotHeight: win.compactH; gapBefore: Style.space(1); gapAfter: Style.space(1)
         underFullscreen: win.underFullscreen
+
+        // The clock in the center is the island's handle: a click opens the
+        // command center, a right click the clock's own calendar.
+        MouseArea {
+          z: 10
+          anchors.fill: parent
+          enabled: sec.key === "center" && parent.widgetId === "omarchy.clock"
+          acceptedButtons: Qt.LeftButton | Qt.RightButton
+          cursorShape: Qt.PointingHandCursor
+          onClicked: function(mouse) {
+            if (!win.host) return
+            var clock = parent.activeItem
+            if (mouse.button === Qt.RightButton) {
+              if (clock && typeof clock.togglePanel === "function") clock.togglePanel()
+            } else {
+              win.host.toggleExpand(win.screenName)
+            }
+          }
+        }
       }
     }
   }
@@ -310,7 +188,6 @@ BorderSurface {
     anchors.fill: parent
     anchors.leftMargin: island.sidePad
     anchors.rightMargin: island.sidePad
-    visible: !win.anyEphemeralFlash
     LayoutMirroring.enabled: Commons.I18n.rightToLeft
     LayoutMirroring.childrenInherit: true
 
@@ -366,29 +243,245 @@ BorderSurface {
       Section { key: "left" }
     }
 
-    // Isla: one line, in order. Barra: the center group on the exact center.
-    Section {
-      id: centerGroup
-      key: "center"
+    // The center is the island: the clock at rest; the volume, a new track,
+    // a notification or the music controls (on hover) take its place for a
+    // moment. Isla: one line, in order. Barra: on the exact center.
+    Item {
+      id: centerSlot
+      readonly property bool peek: win.mediaPeekOpen && win.isPlaying && win.trackTitle !== "" && !win.anyEphemeralFlash
+      anchors.verticalCenter: parent.verticalCenter
+      height: win.compactH
+      width: win.anyEphemeralFlash ? compactRow.implicitWidth
+        : (peek ? mediaPeek.implicitWidth : centerGroup.implicitWidth)
       x: win.useRailLayout
         ? Math.round((island.width - width) / 2 - island.sidePad)
         : leftGroup.implicitWidth + centerBeginGroup.implicitWidth + island.groupGap * 2
+      Behavior on width {
+        NumberAnimation { duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+      }
+
+      HoverHandler {
+        onHoveredChanged: if (win.isPlaying || !hovered) win.bumpMediaPeek(hovered)
+      }
+
+      Section {
+        id: centerGroup
+        key: "center"
+        x: Math.round((centerSlot.width - width) / 2)
+        opacity: !win.anyEphemeralFlash && !centerSlot.peek ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+      }
+
+      // Music, on hover: the track, its controls and how far along it is.
+      Row {
+        id: mediaPeek
+        anchors.centerIn: parent
+        spacing: Style.space(6)
+        opacity: centerSlot.peek ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          width: Math.min(implicitWidth, Style.space(220)); elide: Text.ElideRight
+          textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.fg
+          text: win.trackTitle + (win.trackArtist ? " — " + win.trackArtist : "")
+        }
+        Repeater {
+          model: [
+            { glyph: "󰒮", act: "prev" },
+            { glyph: win.isPlaying ? "󰏤" : "󰐊", act: "play" },
+            { glyph: "󰒭", act: "next" }
+          ]
+          Rectangle {
+            required property var modelData
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(19); height: width; radius: height / 2
+            color: modelData.act === "play"
+              ? (ctl.containsMouse ? Style.selectedFillFor(win.fg, win.accent) : Qt.rgba(win.accentSolid.r, win.accentSolid.g, win.accentSolid.b, 0.22))
+              : (ctl.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : "transparent")
+            Text { anchors.centerIn: parent; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption - 1; color: win.fg; text: modelData.glyph }
+            MouseArea {
+              id: ctl
+              anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+              onClicked: {
+                var p = win.activePlayer
+                if (!p) return
+                if (modelData.act === "prev" && p.canGoPrevious) p.previous()
+                else if (modelData.act === "play" && p.canTogglePlaying) p.togglePlaying()
+                else if (modelData.act === "next" && p.canGoNext) p.next()
+              }
+            }
+          }
+        }
+        Rectangle {
+          visible: win.trackLength > 0
+          anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(60); height: Math.max(3, Style.space(3)); radius: height / 2; color: win.track
+          Rectangle {
+            width: Math.round(parent.width * win.trackProgress); height: parent.height; radius: height / 2
+            color: win.accentSolid
+            Behavior on width { NumberAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
+          }
+        }
+      }
+
+      Row {
+        id: compactRow
+        anchors.centerIn: parent
+        spacing: 0
+        visible: win.anyEphemeralFlash
+
+        // === FLASH 1: INLINE VOLUME OSD ===
+        Row {
+          id: volFlashRow
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(8)
+          visible: !!win.host && win.host.volumeFlash
+
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.body
+            color: win.host.volumeMuted ? win.hot : win.accentSolid
+            text: win.host.volumeMuted ? "󰖁" : (win.host.volumePct > 50 ? "󰕾" : "󰖀")
+          }
+          Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(124); height: Math.max(6, Style.space(6)); radius: height / 2; color: win.track
+            Rectangle {
+              width: parent.width * Math.min(1, win.host.volumePct / 100); height: parent.height; radius: height / 2
+              color: win.host.volumeMuted ? win.hot : win.accentSolid
+              Behavior on width { NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic } }
+            }
+          }
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+            color: win.host.volumeMuted ? win.hot : win.fg
+            text: win.host.volumeMuted ? win.strings.t("muted") : win.strings.t("percent").arg(Commons.I18n.formatNumber(win.host.volumePct, 0))
+          }
+        }
+
+        // === FLASH 2: LIVE ACTIVITY ===
+        Row {
+          id: actFlashRow
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(7)
+          visible: !!win.host && !win.host.volumeFlash && win.host.flashActive
+
+          Text {
+            visible: win.host.flashIcon !== ""
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.body
+            color: win.host.flashUrgent ? win.hot : win.accentSolid
+            text: win.host.flashIcon
+          }
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+            color: win.host.flashUrgent ? win.hot : win.fg
+            elide: Text.ElideRight; width: Math.min(implicitWidth, Style.space(260))
+            text: win.host.flashText
+          }
+        }
+
+        // === FLASH 3: TRACK CHANGE ===
+        Row {
+          id: trackFlashRow
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(7)
+          visible: !win.host.volumeFlash && !win.host.flashActive && win.trackFlash && win.trackTitle !== ""
+
+          Rectangle {
+            visible: win.hasValidArt
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(20); height: Style.space(20); radius: Style.space(6); color: win.track; clip: true
+            Image { anchors.fill: parent; source: win.hasValidArt ? win.trackArt : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: true }
+          }
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
+            color: win.fg; elide: Text.ElideRight; width: Math.min(implicitWidth, Style.space(190))
+            text: win.trackTitle
+          }
+          Text {
+            visible: win.trackArtist !== ""
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption
+            color: win.dim; elide: Text.ElideRight; width: Math.min(implicitWidth, Style.space(110))
+            text: "· " + win.trackArtist
+          }
+        }
+
+        // === FLASH 4: LIVE DYNAMIC ISLAND NOTIFICATION BANNER ===
+        Row {
+          id: liveNotifRow
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(10)
+          visible: win.showLiveNotif
+
+          Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: win.useRailLayout ? Style.space(22) : Style.space(30); height: width; radius: Style.space(win.useRailLayout ? 7 : 10)
+            color: Qt.rgba(win.accentSolid.r, win.accentSolid.g, win.accentSolid.b, 0.20)
+            Text {
+              anchors.centerIn: parent
+              textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.body
+              color: win.accentSolid; text: "󰂚"
+            }
+          }
+          Column {
+            anchors.verticalCenter: parent.verticalCenter
+            width: win.useRailLayout ? Style.space(380) : Style.space(240)
+            spacing: Style.space(1)
+            Text {
+              width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+              font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: win.fg
+              text: !win.host ? ""
+                : (win.host.liveNotifApp + " · " + win.host.liveNotifTitle
+                   + (win.useRailLayout && win.host.liveNotifBody !== "" ? "  " + win.host.liveNotifBody : ""))
+            }
+            Text {
+              visible: !!win.host && win.host.liveNotifBody !== "" && !win.useRailLayout
+              width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+              font.family: win.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); color: win.dim
+              text: win.host ? win.host.liveNotifBody : ""
+            }
+          }
+          Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(22); height: Style.space(22); radius: height / 2
+            color: notifDismissMouse.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.08)
+            Text { anchors.centerIn: parent; textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim; text: "×" }
+            MouseArea {
+              id: notifDismissMouse
+              anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+              onClicked: if (win.host) win.host.dismissLiveNotif()
+            }
+          }
+        }
+      }
     }
+
     Section {
       id: centerBeginGroup
       key: "centerBegin"
       x: win.useRailLayout ? centerGroup.x - width - island.groupGap : leftGroup.implicitWidth + island.groupGap
     }
-    Section {
-      id: centerEndGroup
-      key: "centerEnd"
-      x: centerGroup.x + centerGroup.width + island.groupGap
-    }
+    // Recording, the focus timer, dictation, Turbo, a load alert: tags right
+    // after the center, inside the bar.
     Satellite {
+      id: barSatellite
       win: island.win
       capsule: layoutZones
       inBar: true
-      x: centerEndGroup.x + centerEndGroup.width + island.groupGap
+      x: centerSlot.x + centerSlot.width + island.groupGap
+    }
+    Section {
+      id: centerEndGroup
+      key: "centerEnd"
+      x: barSatellite.x + barSatellite.width + (barSatellite.shown ? island.groupGap : 0)
     }
     Section {
       id: rightGroup

@@ -590,7 +590,7 @@ PanelWindow {
     anchors.bottom: win.edge === "bottom" ? parent.bottom : undefined
     anchors.topMargin: win.edge !== "bottom" ? win.edgePad : 0
     anchors.bottomMargin: win.edge === "bottom" ? win.edgePad : 0
-    spacing: win.showSatellite && !win.useRailLayout ? Style.space(8) : 0
+    spacing: 0
     opacity: win.expanded ? 0 : 1
     scale: win.expanded ? 0.96 : 1.0
     visible: !win.expanded || opacity > 0.01
@@ -604,10 +604,6 @@ PanelWindow {
     }
 
     // -------------------- MULTI-SLOT MAGNETIC SATELLITE PILL (MITOSIS: up to 2 simultaneous live states) --------------------
-    Satellite {
-      win: self
-      capsule: island
-    }
   }
 
   // ==================== EXPANDED ORBITA SQUIRCLE COMMAND CENTER (CLEAN 2-COLUMN LAYOUT) ====================
