@@ -4,14 +4,13 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Núcleo Bar v6.0 — ORBITA Dynamic Island Right Stage:
-// 1. DECK       — Workspaces, One-Click & Custom Modes, zero-duplicate Control
-//                 Matrix, and 4 individually clickable Telemetry Sparkline cards.
-// 2. FLOW       — Today stats, Focus Timer, Captures + Color Picker, Clipboard
-//                 Peek (last 3), and Live Notifications feed.
-// 3. ECOSISTEMA — Adaptive Hardware cards (only renders detected devices) +
-//                 Your Plugins (with 1-click ●/○ pinning) + Omarchy Widgets.
-// 4. CMD        — Frequency-ranked & multi-token fuzzy Command Palette.
+// The command center's tabs. Only what Núcleo alone does: anything the bar
+// already has a widget for (volume, workspaces, indicators…) is not repeated.
+// 1. Modes   (deck) — one-click and custom modes, quick controls, system load.
+// 2. Focus   (flow) — today, the focus timer, captures, clipboard, notifications.
+// 3. Devices (eco)  — your mouse, keyboard lights, mini screen and monitors,
+//                     and your plugins.
+// 4. Search  (cmd)  — the command palette.
 // ⚙  SETTINGS   — Dedicated sheet for Auto-Modes, Turbo duration, Temp Alert,
 //                 Top Bar style, Bar background, and Multi-monitor mode.
 Item {
@@ -592,116 +591,7 @@ Item {
       width: parent.width
       spacing: Style.space(10)
 
-      // 1A. Workspaces + Layout Toggle + Pop Window
-      Item {
-        width: parent.width
-        implicitHeight: Math.max(wsLeftFlow.implicitHeight, wsRightRow.implicitHeight)
-        height: implicitHeight
 
-        Flow {
-          id: wsLeftFlow
-          anchors.left: parent.left
-          anchors.right: wsRightRow.left
-          anchors.rightMargin: Style.spacing.sm
-          spacing: Style.space(6)
-
-          Repeater {
-            model: deck.win.workspaces
-            Button {
-              id: expWs
-              required property var modelData
-              foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-              bordered: true; selected: expWs.modelData.active
-              horizontalPadding: Style.space(11); verticalPadding: Style.space(5)
-              text: expWs.modelData.label
-              onClicked: {
-                deck.win.focusWorkspace(expWs.modelData.id)
-                deck.host.collapseAll()
-              }
-            }
-          }
-
-          Button {
-            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-            bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(5)
-            text: "+"
-            tooltipText: deck.strings.t("newWorkspace")
-            onClicked: { deck.win.focusEmptyWorkspace(); deck.host.collapseAll() }
-          }
-        }
-
-        Row {
-          id: wsRightRow
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(6)
-
-          Button {
-            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-            bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(5)
-            text: deck.win.modeGlyph(deck.win.activeMode) + " " + deck.win.modeLabel(deck.win.activeMode)
-            tooltipText: deck.strings.t("cycleLayout")
-            onClicked: deck.win.cycleWorkspaceMode()
-          }
-          Button {
-            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-            bordered: true; horizontalPadding: Style.space(9); verticalPadding: Style.space(5)
-            text: "󰐃"
-            tooltipText: deck.strings.t("popWindow")
-            onClicked: deck.host.popActiveWindow()
-          }
-        }
-      }
-
-      // 1A-bis. Live Omarchy System Widgets Strip (Wi-Fi, Bluetooth, Audio, Weather, Elsewhen, Tray, Power — right on Tab 1!)
-      BorderSurface {
-        visible: !!deck.host && deck.host.expandedSystemWidgets.length > 0 && deck.win.isFullIsland
-        width: parent.width
-        implicitHeight: deckWidgetsFlow.implicitHeight + Style.space(14)
-        height: implicitHeight
-        radius: deck.cardRadius
-        color: Style.normalFillFor(deck.fg, deck.accent)
-        borderSpec: Border.flat(deck.track, Math.max(1, Style.spacing.hairline))
-
-        Flow {
-          id: deckWidgetsFlow
-          anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-          anchors.margins: Style.space(7)
-          spacing: Style.space(6)
-
-          Repeater {
-            model: deck.win.isFullIsland && deck.host ? deck.host.expandedSystemWidgets : []
-            WidgetSlot {
-              required property var modelData
-              host: deck.host; screenName: deck.win.screenName
-              widgetId: modelData.id; widgetSettings: modelData.settings
-              slotHeight: Math.max(Style.space(30), deck.win.compactH - Style.space(2))
-              gapBefore: Style.space(2); gapAfter: Style.space(2)
-              underFullscreen: deck.win.underFullscreen; hoverCell: true
-            }
-          }
-        }
-      }
-
-      Flow {
-        visible: !!deck.host && deck.host.expandedSystemWidgets.length > 0 && !deck.win.isFullIsland
-        width: parent.width; spacing: Style.space(6)
-        Repeater {
-          model: !deck.win.isFullIsland && deck.host
-            ? deck.host.expandedSystemWidgets.filter(function(w) {
-                return w.id !== "omarchy.keyboard-layout" && w.id !== "omarchy.tray"
-                  && w.id !== "omarchy.indicators" && w.id !== "omarchy.system-update"
-              })
-            : []
-          Button {
-            required property var modelData
-            foreground: deck.fg; accent: deck.accent; fontFamily: deck.fontFamily; fontSize: Style.font.caption
-            bordered: true; horizontalPadding: Style.space(10); verticalPadding: Style.space(5)
-            text: deck.host.widgetDisplayName(modelData.id)
-            onClicked: deck.host.summonBarWidget(modelData.id, deck.win.screenName)
-          }
-        }
-      }
 
       // 1B. One-Click & Custom Modes (with reversible snapshot on exit)
       Column {
@@ -935,7 +825,8 @@ Item {
         }
       }
 
-      // 1C. Clean Quick Controls Matrix (8 distinct actions — zero duplication with left column!)
+      // 1C. Quick controls: six actions the bar has no widget for. Do not
+      // disturb and stay awake are the bar's indicators, so they are not here.
       BorderSurface {
         width: parent.width
         implicitHeight: matrixCol.implicitHeight + Style.space(20)
@@ -957,24 +848,10 @@ Item {
 
           Grid {
             width: parent.width
-            columns: 4
+            columns: 3
             spacing: Style.space(6)
-            readonly property real cellW: Math.floor((width - spacing * 3) / 4)
+            readonly property real cellW: Math.floor((width - spacing * 2) / 3)
 
-            Button {
-              width: parent.cellW; foreground: deck.host.dndActive ? deck.hot : deck.fg; accent: deck.accent
-              fontFamily: deck.fontFamily; fontSize: Style.font.caption; bordered: true; selected: deck.host.dndActive
-              horizontalPadding: Style.space(4); verticalPadding: Style.space(7)
-              text: "󰂛 " + deck.strings.t("ctrl.dnd")
-              onClicked: deck.host.toggleDnd()
-            }
-            Button {
-              width: parent.cellW; foreground: deck.fg; accent: deck.accent
-              fontFamily: deck.fontFamily; fontSize: Style.font.caption; bordered: true; selected: deck.host.stayAwakeActive
-              horizontalPadding: Style.space(4); verticalPadding: Style.space(7)
-              text: " " + deck.strings.t("ctrl.awake")
-              onClicked: deck.host.toggleStayAwake()
-            }
             Button {
               width: parent.cellW; foreground: deck.host.recordingActive ? deck.hot : deck.fg; accent: deck.accent
               fontFamily: deck.fontFamily; fontSize: Style.font.caption; bordered: true; selected: deck.host.recordingActive

@@ -161,7 +161,7 @@ BorderSurface {
         }
       }
 
-      // Centered Pill-Bar View Switcher (Deck · Flow · Ecosistema · CMD)
+      // Tabs: Modes · Focus · Devices · Search
       Rectangle {
         id: hdrNavPill
         anchors.horizontalCenter: parent.horizontalCenter
@@ -295,7 +295,9 @@ BorderSurface {
       }
     }
 
-    // ---------- 2. CLEAN 2-COLUMN BODY: LEFT CONTEXT (MEDIA + FAT SLIDERS + VOICE) + RIGHT STAGE ----------
+    // ---------- 2. TWO COLUMNS: MEDIA AND DICTATION ON THE LEFT, THE TABS ON THE RIGHT ----------
+      // Volume, the output device, the microphone and night light live on the
+      // bar's own widgets and indicators, so they are not repeated here.
     Item {
       id: mainBody
       anchors.top: deckTopHeader.bottom
@@ -461,42 +463,6 @@ BorderSurface {
                 text: win.strings.t("media.idle")
               }
 
-              // Inline PipeWire Output Sink Selector
-              Rectangle {
-                width: parent.width
-                height: Style.space(28)
-                radius: win.controlRadius
-                color: sinkBtnMouse.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.06)
-                border.width: Math.max(1, Style.spacing.hairline)
-                border.color: win.sinkPickerOpen ? win.accentSolid : win.track
-
-                Item {
-                  anchors.fill: parent; anchors.leftMargin: Style.space(10); anchors.rightMargin: Style.space(10)
-                  Text {
-                    anchors.left: parent.left; anchors.right: sinkChev.left; anchors.rightMargin: Style.space(6)
-                    anchors.verticalCenter: parent.verticalCenter
-                    elide: Text.ElideRight; textFormat: Text.PlainText
-                    font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.fg
-                    text: "󰓃 " + (win.host ? win.host.sinkLabel : "")
-                  }
-                  Text {
-                    id: sinkChev
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; color: win.dim
-                    text: win.sinkPickerOpen ? "▴" : "▾"
-                  }
-                }
-                MouseArea {
-                  id: sinkBtnMouse
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: {
-                    if (win.host && win.host.candidateSinks.length > 1) win.sinkPickerOpen = !win.sinkPickerOpen
-                    else if (win.host) win.host.summonBarWidget("omarchy.audio", win.screenName)
-                  }
-                }
-              }
 
               Column {
                 visible: win.sinkPickerOpen && !!win.host && win.host.candidateSinks.length > 1
@@ -535,157 +501,6 @@ BorderSurface {
             }
           }
 
-          // 2B. Fat Tactile Control-Center Sliders (Volume + Night Warmth with Mouse Wheel!) + Mic Strip
-          BorderSurface {
-            width: parent.width
-            implicitHeight: slidersCol.implicitHeight + Style.space(22)
-            height: implicitHeight
-            radius: win.cardRadius
-            color: Style.normalFillFor(win.fg, win.accent)
-            borderSpec: Border.flat(win.track, Math.max(1, Style.spacing.hairline))
-
-            Column {
-              id: slidersCol
-              anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-              anchors.margins: Style.space(11)
-              spacing: Style.space(8)
-
-              // Fat Volume Slider Capsule (click/drag + wheel + right-click mute)
-              Rectangle {
-                id: fatVolBox
-                width: parent.width; height: Style.space(34); radius: win.controlRadius; clip: true
-                color: Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.06)
-                border.width: Math.max(1, Style.spacing.hairline)
-                border.color: win.host && win.host.volumeMuted ? win.hot : (volArea.containsMouse ? win.accentSolid : win.track)
-
-                Rectangle {
-                  anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
-                  width: parent.width * (win.host && !win.host.volumeMuted ? Math.min(1, win.host.volumePct / 100) : 0)
-                  color: Qt.rgba(win.accentSolid.r, win.accentSolid.g, win.accentSolid.b, 0.26)
-                  Rectangle {
-                    visible: parent.width > 2
-                    anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
-                    width: 2; color: win.accentSolid
-                  }
-                }
-
-                Item {
-                  anchors.fill: parent; anchors.leftMargin: Style.space(10); anchors.rightMargin: Style.space(10)
-                  Text {
-                    anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
-                    color: win.host && win.host.volumeMuted ? win.hot : win.fg
-                    text: (win.host && win.host.volumeMuted ? "󰖁 " : "󰕾 ") + win.strings.t("volume")
-                  }
-                  Text {
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
-                    color: win.host && win.host.volumeMuted ? win.hot : win.fg
-                    text: win.host && win.host.volumeMuted ? win.strings.t("muted") : win.strings.t("percent").arg(Commons.I18n.formatNumber(win.host ? win.host.volumePct : 0, 0))
-                  }
-                }
-
-                MouseArea {
-                  id: volArea
-                  anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.SizeHorCursor
-                  acceptedButtons: Qt.LeftButton | Qt.RightButton
-                  function apply(mx) { win.host.setVolume(Math.round(100 * Math.max(0, Math.min(1, mx / Math.max(1, width))))) }
-                  onPressed: function(m) {
-                    if (m.button === Qt.RightButton) win.host.toggleMute()
-                    else apply(m.x)
-                  }
-                  onPositionChanged: function(m) { if (pressed && (m.buttons & Qt.LeftButton)) apply(m.x) }
-                  onWheel: function(w) { win.host.stepVolume(w.angleDelta.y > 0 ? 5 : -5) }
-                }
-              }
-
-              // Fat Night Warmth Slider Capsule (click/drag + wheel + right-click toggle)
-              Rectangle {
-                id: fatWarmBox
-                readonly property real frac: win.host ? Math.max(0, Math.min(1, (6500 - win.host.nightTempK) / 3700)) : 0
-                width: parent.width; height: Style.space(34); radius: win.controlRadius; clip: true
-                color: Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.06)
-                border.width: Math.max(1, Style.spacing.hairline)
-                border.color: warmArea.containsMouse ? win.warm : win.track
-
-                Rectangle {
-                  anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
-                  width: parent.width * fatWarmBox.frac
-                  color: Qt.rgba(win.warm.r, win.warm.g, win.warm.b, 0.25)
-                  Rectangle {
-                    visible: parent.width > 2
-                    anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
-                    width: 2; color: win.warm
-                  }
-                }
-
-                Item {
-                  anchors.fill: parent; anchors.leftMargin: Style.space(10); anchors.rightMargin: Style.space(10)
-                  Text {
-                    anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true
-                    color: win.host && win.host.nightLightActive ? win.warm : win.fg
-                    text: "󰔎 " + win.strings.t("warmth")
-                  }
-                  Text {
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; color: win.fg
-                    text: Commons.I18n.formatNumber(win.host ? win.host.nightTempK : 6500, 0) + "K"
-                  }
-                }
-
-                MouseArea {
-                  id: warmArea
-                  anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.SizeHorCursor
-                  acceptedButtons: Qt.LeftButton | Qt.RightButton
-                  function apply(mx) { win.host.setNightWarmthPct(Math.round(100 * Math.max(0, Math.min(1, mx / Math.max(1, width))))) }
-                  onPressed: function(m) {
-                    if (m.button === Qt.RightButton) win.host.toggleNightLight()
-                    else apply(m.x)
-                  }
-                  onPositionChanged: function(m) { if (pressed && (m.buttons & Qt.LeftButton)) apply(m.x) }
-                  onWheel: function(w) {
-                    var curPct = Math.round(fatWarmBox.frac * 100)
-                    win.host.setNightWarmthPct(curPct + (w.angleDelta.y > 0 ? 6 : -6))
-                  }
-                }
-              }
-
-              // Dedicated PipeWire Mic Mute Strip
-              Rectangle {
-                width: parent.width
-                height: Style.space(32)
-                radius: win.controlRadius
-                color: win.host && win.host.micMuted
-                  ? Qt.rgba(win.hot.r, win.hot.g, win.hot.b, 0.16)
-                  : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.05)
-                border.width: Math.max(1, Style.spacing.hairline)
-                border.color: win.host && win.host.micMuted ? win.hot : win.track
-
-                Item {
-                  anchors.fill: parent; anchors.leftMargin: Style.space(10); anchors.rightMargin: Style.space(7)
-                  Text {
-                    anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText; font.family: win.fontFamily; font.pixelSize: Style.font.caption; font.bold: !!(win.host && win.host.micMuted)
-                    color: win.host && win.host.micMuted ? win.hot : win.fg
-                    text: win.host && win.host.micMuted ? ("󰍭 " + win.strings.t("mic.muted")) : ("󰍬 " + win.strings.t("mic.live"))
-                  }
-                  Rectangle {
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    width: micActTxt.implicitWidth + Style.space(14); height: Style.space(22); radius: height / 2
-                    color: micStripM.containsMouse ? Style.hoverFillFor(win.fg, win.accent) : Qt.rgba(win.fg.r, win.fg.g, win.fg.b, 0.10)
-                    Text {
-                      id: micActTxt; anchors.centerIn: parent; textFormat: Text.PlainText
-                      font.family: win.fontFamily; font.pixelSize: Math.max(10, Style.font.caption - 1); font.bold: true
-                      color: win.host && win.host.micMuted ? win.hot : win.fg
-                      text: win.host && win.host.micMuted ? win.strings.t("mic.unmute") : win.strings.t("mic.mute")
-                    }
-                    MouseArea { id: micStripM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.host.toggleMicMute() }
-                  }
-                }
-              }
-            }
-          }
 
           // 2C. Superwhisper Quick Dictation Card (single source of truth — zero duplicate in DECK!)
           BorderSurface {
