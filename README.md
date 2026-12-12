@@ -19,6 +19,13 @@ The centered capsule **is** the entire bar — clicking it smoothly morphs into 
   - **`◎ FLOW`**: Unified Focus Timer (wall-clock synced via `~/.local/state/corico.keyboard/pomodoro.json` across the Detached Satellite Pill, Akko keyboard RGB strips, and USB mini screen), 4 quick Omarchy captures (`Region`, `OCR`, `Video`, `QR`), and a deduplicated live Notifications feed with persistent Clear.
   - **`⌘ CMD`**: Integrated Command Palette to search and run plugins, widgets, workspaces, toggles, captures, Hyprland reload, and timers right from the island.
 
+## What's new in 6.2.0
+
+- **The island lives in the center**: only the center of your bar changes. At rest it shows the clock; the volume, a new track and a notification take its place for a moment, and hovering it while music plays shows the track, its controls and its progress. The left and right of the bar stay put.
+- **No more separate pill**: recording, the focus timer, dictation, Turbo and load alerts are tags right after the center, inside the bar.
+- **The clock is the handle**: a click opens the command center, a right click the clock's own calendar.
+- In *Bar* style the bar keeps its height and has no outline: a notification reads on one line.
+
 ## What's new in 6.1.0
 
 - **Your bar, as you set it up**: Núcleo Bar now draws `bar.layout` from `~/.config/omarchy/shell.json` section by section, in your order, with Omarchy's own widgets (menu, workspaces, clock with your format, media, microphone, tray…). `omarchy bar put`, `move` and `set` show up on it straight away.
