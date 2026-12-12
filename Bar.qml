@@ -637,15 +637,27 @@ Scope {
     onTriggered: barRoot.recordingSeconds += 1
   }
 
+  // A recording starts or stops when omarchy-capture-screenrecording writes or
+  // removes its pid file in the runtime folder: that change asks the recorder,
+  // so nothing runs while nobody records.
+  FileView {
+    path: barRoot.runtimeRoot
+    watchChanges: true
+    printErrors: false
+    onFileChanged: recCheckDelay.restart()
+  }
+  Timer {
+    id: recCheckDelay
+    interval: 300
+    onTriggered: if (!recProbe.running) recProbe.running = true
+  }
+  // The quick toggles (do not disturb, stay awake, night light) have no file
+  // to watch: they are asked again only while the deck is open.
   Timer {
     interval: 4000
-    running: !barRoot.userHidden
+    running: !barRoot.userHidden && barRoot.expandedScreen !== ""
     repeat: true
-    triggeredOnStart: true
-    onTriggered: {
-      if (!recProbe.running) recProbe.running = true
-      if (barRoot.expandedScreen !== "") barRoot.refreshControlStates()
-    }
+    onTriggered: barRoot.refreshControlStates()
   }
 
   FileView {
@@ -1359,31 +1371,11 @@ Scope {
   // ---------- Sustained temperature alert ----------
   readonly property var tempAlertSteps: [80, 85, 90, 0]
   property int tempAlertC: 85            // GPU threshold; CPU uses +10 °C; 0 = off
-  property double _hotSince: 0
-  property double _tempSnoozeUntil: 0
-  property int _slowGpuTick: 0
 
   function setTempAlert(c) {
     tempAlertC = tempAlertSteps.indexOf(c) >= 0 ? c : 85
-    _hotSince = 0
+    telemetry.resetHot()
     savePrefs()
-  }
-  function _checkTemps() {
-    if (tempAlertC <= 0) { _hotSince = 0; return }
-    var gpuHot = gpuPct >= 0 && gpuTempC >= tempAlertC
-    var cpuHot = cpuTempC >= tempAlertC + 10
-    var now = Date.now() / 1000
-    if (!gpuHot && !cpuHot) { _hotSince = 0; return }
-    if (_hotSince === 0) { _hotSince = now; return }
-    if (now - _hotSince < 180 || now < _tempSnoozeUntil) return
-    _tempSnoozeUntil = now + 3600
-    var which = gpuHot ? "GPU" : "CPU"
-    var temp = gpuHot ? gpuTempC : cpuTempC
-    var head = barStrings.t("temp.alert").arg(which).arg(Commons.I18n.formatNumber(temp, 0))
-    triggerFlash("󰔐", head, true, 3500)
-    var args = ["omarchy-notification-send", "--app-name", "Núcleo Bar", "-g", "󰔐", "-u", "critical", head, barStrings.t("temp.alertBody")]
-    if (powerProfile === "performance") args = args.concat(["--action", barStrings.t("temp.toBalanced"), "powerprofilesctl", "set", "balanced"])
-    Quickshell.execDetached(args)
   }
 
   // ---------- Superwhisper Live Event Stream (zero polling; drives Satellite Pill + Deck card) ----------
@@ -1775,7 +1767,9 @@ Scope {
     triggerFlash("󰍹", s, false, 1600)
   }
 
-  // ---------- Live Telemetry (CPU, GPU, RAM + GB, Temps, Net RX/TX — standalone fallback when corico.nucleo isn't running) ----------
+  // ---------- Live Telemetry (CPU, GPU, RAM + GB, Temps, Net RX/TX) ----------
+  // The numbers live here for the island and the deck; Telemetry.qml reads them
+  // from /proc and the GPU, and raises the temperature alert.
   property int cpuPct: 0
   property int ramPct: 0
   property string ramUsedText: "0G"
@@ -1788,142 +1782,12 @@ Scope {
   property var gpuHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   property var ramHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   property var netHistory: [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
-  function _appendRing(arr, val) {
-    var next = (arr || []).slice(-19)
-    next.push(val)
-    return next
+  Telemetry {
+    id: telemetry
+    bar: barRoot
+    strings: barStrings
   }
-  function _pushSparkSamples() {
-    cpuHistory = _appendRing(cpuHistory, cpuPct)
-    if (gpuPct >= 0) gpuHistory = _appendRing(gpuHistory, gpuPct)
-    ramHistory = _appendRing(ramHistory, ramPct)
-    netHistory = _appendRing(netHistory, Math.round(netActivityFrac * 100))
-  }
-  property real _prevBusy: -1
-  property real _prevTotal: -1
-  property real _prevRxBytes: -1
-  property real _prevNetMs: 0
-  property string _cpuTempPath: ""
-
-  FileView { id: statFile; path: "/proc/stat"; preload: false; blockAllReads: true; printErrors: false }
-  FileView { id: memFile; path: "/proc/meminfo"; preload: false; blockAllReads: true; printErrors: false }
-  FileView { id: netFile; path: "/proc/net/dev"; preload: false; blockAllReads: true; printErrors: false }
-  FileView { id: cpuTempFile; path: barRoot._cpuTempPath; preload: false; blockAllReads: true; printErrors: false }
-
-  Process {
-    id: findTempProc
-    running: true
-    command: ["bash", "-c", "for d in /sys/class/hwmon/hwmon*; do n=$(cat \"$d/name\" 2>/dev/null); if [[ \"$n\" == k10temp || \"$n\" == coretemp || \"$n\" == zenpower ]]; then [ -r \"$d/temp1_input\" ] && echo \"$d/temp1_input\" && exit 0; fi; done"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var p = text.trim()
-        if (p) barRoot._cpuTempPath = p
-      }
-    }
-  }
-
-  property bool _gpuAvailable: true
-  Process {
-    id: gpuProbe
-    command: ["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var parts = text.trim().split(",")
-        if (parts.length >= 2) {
-          var u = parseInt(parts[0], 10)
-          var t = parseInt(parts[1], 10)
-          if (!isNaN(u)) barRoot.gpuPct = Math.max(0, Math.min(100, u))
-          if (!isNaN(t)) barRoot.gpuTempC = Math.max(0, t)
-        }
-      }
-    }
-    onExited: function(code) { if (code !== 0) { barRoot._gpuAvailable = false; barRoot.gpuPct = -1 } }
-  }
-
-  function sampleSystem() {
-    statFile.reload()
-    var st = statFile.text()
-    if (st) {
-      var first = st.split("\n")[0] || ""
-      if (first.indexOf("cpu ") === 0) {
-        var parts = first.trim().split(/\s+/)
-        var nums = []
-        for (var i = 1; i < parts.length && i <= 8; i++) nums.push(Number(parts[i]) || 0)
-        if (nums.length >= 4) {
-          var idle = nums[3] + (nums.length > 4 ? nums[4] : 0)
-          var total = 0
-          for (var j = 0; j < nums.length; j++) total += nums[j]
-          var busy = total - idle
-          if (_prevTotal >= 0 && total > _prevTotal) {
-            barRoot.cpuPct = Math.max(0, Math.min(100, Math.round(100 * (busy - _prevBusy) / (total - _prevTotal))))
-          }
-          _prevBusy = busy
-          _prevTotal = total
-        }
-      }
-    }
-
-    memFile.reload()
-    var mt = memFile.text()
-    if (mt) {
-      var lines = mt.split("\n")
-      var totalKb = 0, availKb = 0
-      for (var k = 0; k < lines.length; k++) {
-        if (lines[k].indexOf("MemTotal:") === 0) totalKb = Number(lines[k].split(/\s+/)[1]) || 0
-        else if (lines[k].indexOf("MemAvailable:") === 0) availKb = Number(lines[k].split(/\s+/)[1]) || 0
-      }
-      if (totalKb > 0) {
-        var usedKb = Math.max(0, totalKb - availKb)
-        barRoot.ramPct = Math.max(0, Math.min(100, Math.round(100 * usedKb / totalKb)))
-        barRoot.ramUsedText = (usedKb / (1024 * 1024)).toFixed(1) + "G"
-      }
-    }
-
-    if (_cpuTempPath) {
-      cpuTempFile.reload()
-      var rawT = parseInt(cpuTempFile.text().trim(), 10)
-      if (!isNaN(rawT) && rawT > 0) barRoot.cpuTempC = Math.round(rawT / 1000)
-    }
-
-    netFile.reload()
-    var nt = netFile.text()
-    if (nt) {
-      var nlines = nt.split("\n")
-      var rxSum = 0
-      for (var r = 2; r < nlines.length; r++) {
-        var ln = nlines[r].trim()
-        if (!ln || ln.indexOf("lo:") === 0) continue
-        var colon = ln.indexOf(":")
-        if (colon < 0) continue
-        var cols = ln.slice(colon + 1).trim().split(/\s+/)
-        if (cols.length >= 9) rxSum += (Number(cols[0]) || 0) + (Number(cols[8]) || 0)
-      }
-      var nowMs = Date.now()
-      if (_prevRxBytes >= 0 && nowMs > _prevNetMs) {
-        var bps = Math.max(0, (rxSum - _prevRxBytes) / ((nowMs - _prevNetMs) / 1000))
-        if (bps >= 1024 * 1024) barRoot.netSpeedText = (bps / (1024 * 1024)).toFixed(1) + " MB/s"
-        else barRoot.netSpeedText = Math.round(bps / 1024) + " KB/s"
-        barRoot.netActivityFrac = bps < 1024 ? 0.04 : Math.max(0.06, Math.min(1.0, Math.log(1 + bps / 1024) / Math.log(32000)))
-      }
-      _prevRxBytes = rxSum
-      _prevNetMs = nowMs
-    }
-
-    // Keep polling GPU while expanded OR while GPU alert pill is active (prevents stuck red GPU pill!)
-    _slowGpuTick = (_slowGpuTick + 1) % 12      // ~30 s while collapsed, for the temperature alert
-    var wantGpu = expandedScreen !== "" || gpuPct >= 85 || (tempAlertC > 0 && _slowGpuTick === 0)
-    if (_gpuAvailable && wantGpu && !gpuProbe.running) gpuProbe.running = true
-    _pushSparkSamples()
-    _checkTemps()
-  }
-
-  Timer {
-    interval: 2500
-    running: !barRoot.userHidden
-    repeat: true
-    triggeredOnStart: true
-    onTriggered: barRoot.sampleSystem()
-  }
+  function sampleSystem() { telemetry.sample() }
 
   // ---------- Instant PipeWire Audio Volume + Mic Mute + Clean Sink Switcher ----------
   property int _wpctlVolumePct: 50
