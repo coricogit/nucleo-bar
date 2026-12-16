@@ -199,7 +199,8 @@ BorderSurface {
         // Interactive Mode Pill (minimal ◈ in Standard, tinted pill when Mode active; right-click cycles modes!)
         Rectangle {
           id: modePillBtn
-          visible: true
+          // The Mode widget on your bar (BarWidget.qml) takes its place.
+          visible: !win.host || !win.host.hasNucleoWidget("mode")
           anchors.verticalCenter: parent.verticalCenter
           width: win.modeOn ? (modePillTxt.implicitWidth + Style.space(14)) : Style.space(22)
           height: Style.space(22)

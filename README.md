@@ -19,6 +19,13 @@ The centered capsule **is** the entire bar — clicking it smoothly morphs into 
   - **`◎ FLOW`**: Unified Focus Timer (wall-clock synced via `~/.local/state/corico.keyboard/pomodoro.json` across the Detached Satellite Pill, Akko keyboard RGB strips, and USB mini screen), 4 quick Omarchy captures (`Region`, `OCR`, `Video`, `QR`), and a deduplicated live Notifications feed with persistent Clear.
   - **`⌘ CMD`**: Integrated Command Palette to search and run plugins, widgets, workspaces, toggles, captures, Hyprland reload, and timers right from the island.
 
+## What's new in 6.4.0
+
+- **System and Mode as widgets on your bar**: Núcleo now ships a bar widget with two faces you place in `shell.json` like any other, `{ "id": "corico.nucleo-bar", "show": "system" }` and `{ "id": "corico.nucleo-bar", "show": "mode" }`.
+  - **System**: CPU with its graph, RAM and CPU temperature, turning red when the CPU runs hot. A click opens the Modes tab with the full graphs.
+  - **Mode**: the active mode, tinted (◈ when none is on). A click opens the modes, a right click switches to the next one. While it is on the bar, the fixed ◈ at the start of the bar steps aside.
+- Turn them on or off under Settings → On your bar; System lands first on the right and Mode right after the workspaces. They read what Núcleo already samples, so they add no processes or timers, and on any other bar they draw nothing.
+
 ## What's new in 6.3.0
 
 - **A command center without duplicates**: what your bar already has a widget for is no longer repeated inside it. Gone are the volume and warmth sliders, the output device picker, the microphone strip, the workspaces row, the strip of Omarchy widgets, and the do-not-disturb and stay-awake buttons. What stays is what only Núcleo does: modes, quick controls, system load, focus, your devices and search.

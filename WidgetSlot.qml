@@ -50,6 +50,11 @@ Item {
     if ("bar" in target) target.bar = api
     if ("moduleName" in target) target.moduleName = widgetId
     if ("settings" in target) target.settings = widgetSettings || ({})
+    // Núcleo's own widgets (BarWidget.qml) read the bar's live state.
+    if (widgetId === "corico.nucleo-bar") {
+      if ("nucleo" in target) target.nucleo = host
+      if ("nucleoScreen" in target) target.nucleoScreen = screenName
+    }
     if ("underFullscreen" in target && target.acceptsUnderFullscreen === true)
       target.underFullscreen = underFullscreen
   }
